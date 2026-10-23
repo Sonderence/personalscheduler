@@ -27,6 +27,17 @@ function move(date, amount) {
   return next;
 }
 
+function formatTime(value) {
+  const [hour, minute] = value.split(":").map(Number);
+  return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
+}
+
+const TIME_OPTIONS = Array.from({ length: 96 }, (_, index) => {
+  const hour = Math.floor(index / 4);
+  const minute = (index % 4) * 15;
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+});
+
 function load() {
   try {
     return JSON.parse(localStorage.getItem("spiketail")) || {
@@ -157,11 +168,103 @@ footer { padding-top: 25px; color: #7f9788; font-size: 11px; }
   .month .event { padding: 4px; font-size: 10px; }
   .month .event small { display: none; }
 }
+/* Spiketail layout refinements */
+html, body, #root {
+  max-width: none !important;
+  width: 100%;
+}
+#root { padding: 0 !important; }
+.app {
+  width: 100%;
+  max-width: 1900px;
+  margin: 0 auto;
+  padding: 28px;
+}
+.layout { gap: 14px; }
+.calendar { flex: 1 1 0; min-width: 0; }
+.daily-sidebar { width: 230px; }
+.global-sidebar { width: 224px; }
+.panel { padding: 16px; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.dragonfly-logo { width: 38px; height: 38px; flex: none; }
+
+.day-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 14px;
+}
+.day-top .date-button { margin: 0; }
+.new-event {
+  font-size: 11px;
+  padding: 6px;
+  color: #b5e1c6;
+  background: transparent;
+  border-color: transparent;
+}
+.more-tasks {
+  margin-top: 10px;
+  padding: 6px 0;
+  font-size: 11px;
+  border: 0;
+  background: none;
+  color: #b5e1c6;
+  text-align: left;
+}
+.day-card.weekend { background: #202923; }
+.day-card.weekend.outside { background: #1b241e; }
+
+.month .event {
+  padding: 3px 6px;
+  margin: 4px 0;
+  min-height: 0;
+  line-height: 1.35;
+  font-size: 11px;
+}
+.month .event strong { font-weight: 500; }
+.month .event small { display: none; }
+
+.color-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 7px;
+}
+.color-control select {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.color-swatch {
+  display: inline-block;
+  width: 23px;
+  height: 23px;
+  flex: none;
+  border-radius: 4px;
+  border: 1px solid #ffffff30;
+}
+
+@media (min-width: 901px) and (max-width: 1150px) {
+  .daily-sidebar { width: 200px; }
+  .global-sidebar { width: 185px; }
+}
+@media (max-width: 900px) {
+  .daily-sidebar, .global-sidebar { width: 100%; }
+}
+@media (max-width: 550px) {
+  .app { padding: 12px; }
+  .month .day-top { gap: 5px; }
+  .month .new-event { padding: 3px; font-size: 9px; }
+}
 `;
 
 export default function App() {
   const [data, setData] = useState(load);
-  const [date, setDate] = useState(key(new Date()));
+  const [date, setDate] = useState(() => {
+    const current = new Date();
+    return key(move(current, -current.getDay()));
+  });
   const [view, setView] = useState("week");
   const [globalOpen, setGlobalOpen] = useState(true);
   const [today, setToday] = useState(key(new Date()));
@@ -198,7 +301,7 @@ export default function App() {
   }, []);
 
   const selected = fromKey(date);
-  const weekStart = move(selected, -selected.getDay());
+  const weekStart = selected;
   const monthStart = new Date(selected.getFullYear(), selected.getMonth(), 1);
   const dates =
     view === "month"
@@ -309,7 +412,9 @@ export default function App() {
         onClick={() => open("event", event)}
       >
         <strong>{event.title}</strong>
-        <small>{event.start} – {event.end}</small>
+        {view !== "month" && (
+          <small>{formatTime(event.start)} – {formatTime(event.end)}</small>
+        )}
       </button>
     );
   }
@@ -318,7 +423,7 @@ export default function App() {
     setDate(key(
       view === "month"
         ? new Date(selected.getFullYear(), selected.getMonth() + amount, 1)
-        : move(selected, amount * (view === "week" ? 7 : 1))
+        : move(selected, amount)
     ));
   }
 
@@ -326,15 +431,82 @@ export default function App() {
     setDialog((old) => ({ ...old, [field]: value }));
   }
 
+  function timeField(label, field) {
+    const value = dialog[field];
+    const choices = TIME_OPTIONS.includes(value)
+      ? TIME_OPTIONS
+      : [...TIME_OPTIONS, value].sort();
+
+    return (
+      <label>
+        {label}
+        <select
+          required
+          value={value}
+          onChange={(event) => change(field, event.target.value)}
+        >
+          {choices.map((time) => (
+            <option key={time} value={time}>{formatTime(time)}</option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+
   const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
   return (
-    <div className="app">
+    <div
+                 className="app"
+                style={{
+                        width: "88%",
+                        maxWidth: "1500px",
+                        margin: "0 auto",
+                       padding: "28px 0",
+  }}
+>
       <style>{styles}</style>
       <header>
         <div>
-          <div className="brand">✧ Spiketail</div>
-          <p className="subtitle">A little room for your day.</p>
+          <div className="brand">
+            <svg
+              className="dragonfly-logo"
+              viewBox="0 0 48 56"
+              fill="none"
+              aria-hidden="true"
+            >
+              <circle
+                cx="24"
+                cy="9"
+                r="2.5"
+                fill="currentColor"
+              />
+              <path
+                d="M24 13v36"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+              <path
+                d="M23 22C13 9 4 11 5 17c1 5 9 7 18 7
+                   M25 22C35 9 44 11 43 17c-1 5-9 7-18 7
+                   M23 27C13 21 7 25 9 29c2 4 8 4 14 0
+                   M25 27C35 21 41 25 39 29c-2 4-8 4-14 0"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M22 36h4M22 41h4M23 46h2"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+            </svg>
+            Spiketail
+          </div>
+          <p className="subtitle">Calm the daily buzz.</p>
         </div>
         <div className="row">
           <button onClick={() => setGlobalOpen(!globalOpen)}>
@@ -348,15 +520,52 @@ export default function App() {
         <div>
           <h1>{selected.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</h1>
           <div className="row">
-            <button onClick={() => setDate(today)}>Today</button>
-            <button aria-label="Previous period" onClick={() => navigate(-1)}>‹</button>
-            <button aria-label="Next period" onClick={() => navigate(1)}>›</button>
+            <button onClick={() => {
+              const current = new Date();
+              setDate(
+                view === "week"
+                  ? key(move(current, -current.getDay()))
+                  : key(current)
+              );
+            }}>Today</button>
+            {view === "week" && (
+              <button
+                title="Back seven days"
+                onClick={() => setDate(key(move(selected, -7)))}
+              >Past week</button>
+            )}
+            <button
+              aria-label={view === "week" ? "Previous day" : "Previous period"}
+              title={view === "week" ? "Back one day" : "Previous period"}
+              onClick={() => navigate(-1)}
+            >‹</button>
+            <button
+              aria-label={view === "week" ? "Next day" : "Next period"}
+              title={view === "week" ? "Forward one day" : "Next period"}
+              onClick={() => navigate(1)}
+            >›</button>
+            {view === "week" && (
+              <button
+                title="Forward seven days"
+                onClick={() => setDate(key(move(selected, 7)))}
+              >Next week</button>
+            )}
             <input aria-label="Choose date" type="date" value={date} onChange={(e) => setDate(e.target.value || today)} />
           </div>
         </div>
         <div className="row">
           {["day", "week", "month"].map((name) => (
-            <button key={name} className={view === name ? "active" : ""} onClick={() => setView(name)}>
+            <button key={name} className={view === name ? "active" : ""} onClick={() => {
+                if (name !== view) {
+                  const current = new Date();
+                  if (name === "week") {
+                    setDate(key(move(current, -current.getDay())));
+                  } else if (name === "month") {
+                    setDate(key(current));
+                  }
+                }
+                setView(name);
+              }}>
               {name[0].toUpperCase() + name.slice(1)}
             </button>
           ))}
@@ -373,12 +582,12 @@ export default function App() {
                 <div className="timeline-inner">
                   {Array.from({ length: 24 }, (_, hour) => (
                     <div className="hour" key={hour} style={{ top: hour * 60 }}>
-                      <span>{String(hour).padStart(2, "0")}:00</span>
+                      <span>{formatTime(`${String(hour).padStart(2, "0")}:00`)}</span>
                       <button
                         aria-label={`Add event at ${hour}:00`}
                         onClick={() => open("event", {
                           start: `${String(hour).padStart(2, "0")}:00`,
-                          end: hour === 23 ? "23:59" : `${String(hour + 1).padStart(2, "0")}:00`,
+                          end: hour === 23 ? "23:45" : `${String(hour + 1).padStart(2, "0")}:00`,
                         })}
                       />
                     </div>
@@ -401,24 +610,41 @@ export default function App() {
                 return (
                   <div
                     key={dayKey}
-                    className={`day-card ${view === "month" && day.getMonth() !== selected.getMonth() ? "outside" : ""}`}
+                    className={`day-card ${[0, 6].includes(day.getDay()) ? "weekend" : ""} ${view === "month" && day.getMonth() !== selected.getMonth() ? "outside" : ""}`}
                   >
                     <div className="day-name">{day.toLocaleDateString(undefined, { weekday: "short" })}</div>
-                    <button
-                      className={`date-button ${dayKey === today ? "active" : ""}`}
-                      onClick={() => { setDate(dayKey); setView("day"); }}
-                    >
-                      {day.getDate()}
-                    </button>
+                    <div className="day-top">
+                      <button
+                        className={`date-button ${dayKey === today ? "active" : ""}`}
+                        onClick={() => { setDate(dayKey); setView("day"); }}
+                      >
+                        {day.getDate()}
+                      </button>
+                      <button
+                        className="new-event"
+                        aria-label={`Add event on ${dayKey}`}
+                        onClick={() => open("event", { date: dayKey })}
+                      >＋ Event</button>
+                    </div>
                     {data.events
                       .filter((event) => event.date === dayKey)
                       .sort((a, b) => a.start.localeCompare(b.start))
                       .map((event) => eventButton(event))}
-                    <button className="add" onClick={() => open("event", { date: dayKey })}>＋ Event</button>
                     {view === "week" && (
                       <>
                         <p className="muted">DAILY TASKS</p>
-                        {taskList(dailyTasks(dayKey), dayKey)}
+                        {taskList(dailyTasks(dayKey).slice(0, 3), dayKey)}
+                        {dailyTasks(dayKey).length > 3 && (
+                          <button
+                            className="more-tasks"
+                            onClick={() => {
+                              setDate(dayKey);
+                              setView("day");
+                            }}
+                          >
+                            View all {dailyTasks(dayKey).length} tasks
+                          </button>
+                        )}
                         <button className="add" onClick={() => open("task", { date: dayKey })}>＋ Task</button>
                       </>
                     )}
@@ -429,24 +655,37 @@ export default function App() {
           )}
         </main>
 
-        {(view === "day" || globalOpen) && (
-          <aside>
-            {view === "day" && (
-              <section className="panel">
-                <h2>Daily tasks</h2>
-                <p className="muted">Unfinished tasks clear at midnight. Completed tasks stay on their original day.</p>
-                {taskList(dailyTasks(date), date)}
-                <button className="add" onClick={() => open("task")}>＋ Add daily task</button>
-              </section>
-            )}
-            {globalOpen && (
-              <section className="panel">
-                <h2>Global tasks</h2>
-                <p className="muted">No dates. No rush. Completed tasks clear after 24 hours.</p>
-                {taskList(data.tasks.filter((task) => task.global), date)}
-                <button className="add" onClick={() => open("task", { global: true })}>＋ Add global task</button>
-              </section>
-            )}
+        {view === "day" && (
+          <aside className="daily-sidebar">
+            <section className="panel">
+              <h2>Daily tasks</h2>
+              <p className="muted">
+                Unfinished tasks clear at midnight.
+                Completed tasks stay on their original day.
+              </p>
+              {taskList(dailyTasks(date), date)}
+              <button className="add" onClick={() => open("task")}>
+                ＋ Add daily task
+              </button>
+            </section>
+          </aside>
+        )}
+
+        {globalOpen && (
+          <aside className="global-sidebar">
+            <section className="panel">
+              <h2>Global tasks</h2>
+              <p className="muted">
+                No dates. No rush. Completed tasks clear after 24 hours.
+              </p>
+              {taskList(data.tasks.filter((task) => task.global), date)}
+              <button
+                className="add"
+                onClick={() => open("task", { global: true })}
+              >
+                ＋ Add global task
+              </button>
+            </section>
           </aside>
         )}
       </div>
@@ -473,8 +712,8 @@ export default function App() {
             {dialog.type === "event" ? (
               <>
                 <div className="row">
-                  <label>Starts<input required type="time" value={dialog.start} onChange={(e) => change("start", e.target.value)} /></label>
-                  <label>Ends<input required type="time" value={dialog.end} onChange={(e) => change("end", e.target.value)} /></label>
+                  {timeField("Starts", "start")}
+                  {timeField("Ends", "end")}
                 </div>
                 <label>
                   Description
@@ -485,9 +724,21 @@ export default function App() {
                 ))}
                 <label>
                   Color
-                  <select value={dialog.color} onChange={(e) => change("color", e.target.value)}>
-                    {Object.keys(COLORS).map((color) => <option key={color}>{color}</option>)}
-                  </select>
+                  <div className="color-control">
+                    <span
+                      className="color-swatch"
+                      style={{ background: COLORS[dialog.color] }}
+                      aria-hidden="true"
+                    />
+                    <select
+                      value={dialog.color}
+                      onChange={(e) => change("color", e.target.value)}
+                    >
+                      {Object.keys(COLORS).map((color) => (
+                        <option key={color}>{color}</option>
+                      ))}
+                    </select>
+                  </div>
                 </label>
               </>
             ) : !dialog.global && (
