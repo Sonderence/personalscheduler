@@ -1,4 +1,10 @@
 import { test, expect } from '@playwright/test';
+test('an empty server response shows a useful connection error',async({page})=>{
+  await page.route('**/api/**',route=>route.fulfill({status:500,body:''}));
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toContainText('Make sure it is running');
+  await expect(page.getByRole('button',{name:'Retry',exact:true})).toBeVisible();
+});
 async function backend(page,{loggedIn=true,legacy=false}={}){
   let account=loggedIn,revision=0,conflict=false,failSave=false;
   let data={events:[],tasks:[],history:[],theme:'Grass'};
