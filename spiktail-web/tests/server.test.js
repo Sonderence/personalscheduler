@@ -32,7 +32,7 @@ async function fixture(t,{production=false}={}){
   const app=createApp({db,authClient:()=>({auth}),origin,production,rateSecret:'x'.repeat(32),sendUsername:async(address,username)=>{emails.push({address,username});}});
   const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.on('listening',r));t.after(()=>new Promise(r=>server.close(r)));
   async function request(path,{method='GET',body,cookie=true,requestOrigin=origin}={}){return fetch(`http://127.0.0.1:${server.address().port}/api${path}`,{method,headers:{...(cookie?{Cookie:`${production?'__Host-spiketail':'spiketail'}=${token}`} : {}),Origin:requestOrigin,'Content-Type':'application/json'},body:body===undefined ? undefined:JSON.stringify(body)});}
-  return {db,request,calls,emails,user};
+  return {db,request,calls,emails,user,auth};
 }
 test('anonymous and expired cookies cannot read private data',async t=>{const {request,db}=await fixture(t);assert.equal((await request('/state',{cookie:false})).status,401);db.tables.app_sessions[0].last_active=Date.now()-IDLE_MS;assert.equal((await request('/state')).status,401);});
 test('polling does not renew activity; explicit activity does',async t=>{const {request,db}=await fixture(t);db.tables.app_sessions[0].last_active=Date.now()-60000;const before=db.tables.app_sessions[0].last_active;assert.equal((await request('/state')).status,200);assert.equal(db.tables.app_sessions[0].last_active,before);await request('/activity',{method:'POST',body:{}});assert.ok(db.tables.app_sessions[0].last_active>before);});
@@ -62,4 +62,9 @@ test('an unconfirmed account cannot get a login session',async t=>{
 test('name changes are scoped and non-object JSON is rejected',async t=>{
   const {request,db}=await fixture(t);assert.equal((await request('/account/name',{method:'PATCH',body:{name:'New Ada',id:'B'}})).status,200);assert.equal(db.tables.profiles[0].name,'New Ada');assert.equal(db.tables.profiles[1].name,'Bob');
   assert.equal((await request('/auth/signup',{method:'POST',body:[]})).status,400);
+});
+test('signup service failures do not pretend that an email was sent',async t=>{
+  const {request,auth}=await fixture(t);auth.signUp=async()=>({error:{status:500}});
+  const r=await request('/auth/signup',{method:'POST',body:{name:'Ada',username:'ada',email:'ada@example.com',emailAgain:'ada@example.com',password:'correct1!',passwordAgain:'correct1!'}});
+  assert.equal(r.status,503);assert.ok(!(await r.text()).includes('has been emailed'));
 });

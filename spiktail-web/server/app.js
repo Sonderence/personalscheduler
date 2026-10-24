@@ -66,7 +66,7 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
     const client = authClient();
     const {error} = await client.auth.signUp({email:input.email,password:input.password,options:{data:{name:input.name,username:input.username}}});
     // Do not reveal whether a username/email already exists. The DB unique constraint arbitrates races.
-    if (error && ![400,422,500].includes(error.status)) throw Object.assign(new Error('Signup unavailable. Please try again.'),{status:503});
+    if (error && ![400,422].includes(error.status)) throw Object.assign(new Error('Signup unavailable. Please try again.'),{status:503});
     res.json({message:'If the details are available, a confirmation code has been emailed. Otherwise try another username or recover your account.'});
   });
   app.post('/api/auth/verify', async(req,res) => {
