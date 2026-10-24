@@ -38,17 +38,6 @@ const TIME_OPTIONS = Array.from({ length: 96 }, (_, index) => {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 });
 
-function load() {
-  try {
-    return JSON.parse(localStorage.getItem("spiketail")) || {
-      events: [],
-      tasks: [],
-    };
-  } catch {
-    return { events: [], tasks: [] };
-  }
-}
-
 function occurs(task, date) {
   if (date < task.date) return false;
   if (task.repeat === "daily") return true;
@@ -65,21 +54,21 @@ html, body, #root {
   max-width: none; text-align: left;
 }
 body {
-  display: block; background: #131314; color: #e5ece7;
+  display: block; background: var(--bg); color: var(--text);
   font: 14px "Segoe UI", sans-serif;
 }
 button, input, select, textarea { font: inherit; }
 button {
-  cursor: pointer; border: 1px solid #39473d;
+  cursor: pointer; border: 1px solid var(--border);
   border-radius: 8px; padding: 9px 13px;
-  background: #202923; color: #dcebe0;
+  background: var(--raised); color: var(--text);
 }
-button:hover { border-color: #a5d9bd; }
+button:hover { border-color: var(--accent); }
 button:focus-visible, input:focus, select:focus, textarea:focus {
-  outline: 2px solid #a5d9bd; outline-offset: 2px;
+  outline: 2px solid var(--accent); outline-offset: 2px;
 }
 .primary, button.active {
-  background: #a5d9bd; color: #183323; border-color: #a5d9bd;
+  background: var(--accent); color: var(--on-accent); border-color: var(--accent);
 }
 .app { max-width: 1700px; margin: auto; padding: 28px; }
 header, .toolbar, .row, .heading {
@@ -87,8 +76,8 @@ header, .toolbar, .row, .heading {
 }
 header, .toolbar, .heading { justify-content: space-between; }
 header { margin-bottom: 30px; flex-wrap: wrap; }
-.brand { color: #b5e1c6; font-size: 30px; font-weight: 650; }
-.subtitle, .muted { color: #91a798; font-size: 12px; }
+.brand { color: var(--accent); font-size: 30px; font-weight: 650; }
+.subtitle, .muted { color: var(--muted); font-size: 12px; }
 h1 { font-size: 26px; font-weight: 500; margin: 6px 0; }
 h2 { font-size: 18px; font-weight: 500; margin: 0; }
 .toolbar { flex-wrap: wrap; margin-bottom: 20px; }
@@ -96,45 +85,45 @@ h2 { font-size: 18px; font-weight: 500; margin: 0; }
 .layout { display: flex; align-items: flex-start; gap: 20px; }
 .calendar { flex: 1; min-width: 0; }
 .panel {
-  background: #1a211c; border: 1px solid #303d33;
+  background: var(--panel); border: 1px solid var(--border);
   border-radius: 12px; padding: 20px; margin-bottom: 18px;
 }
 aside { width: 280px; flex-shrink: 0; }
 .week { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); }
 .day-card {
-  border: 1px solid #303d33; background: #191e1a;
+  border: 1px solid var(--border); background: var(--card);
   min-height: 300px; padding: 10px; min-width: 0;
 }
-.day-name { color: #9db4a5; font-size: 11px; }
+.day-name { color: var(--muted); font-size: 11px; }
 .date-button { margin: 8px 0 14px; }
 .month { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); }
 .month .day-card { min-height: 130px; }
-.outside { opacity: .45; }
+.outside { opacity: 1; }
 .event {
   display: block; width: 100%; text-align: left;
   border: 0; border-left: 4px solid var(--event);
-  background: #29342e; color: var(--event);
+  background: var(--event-bg); color: var(--text);
   border-radius: 5px; padding: 8px; margin: 6px 0;
   overflow-wrap: anywhere;
 }
 .event small { display: block; margin-top: 5px; font-size: 10px; }
 .task {
   display: flex; align-items: flex-start; gap: 8px;
-  padding: 12px 0; border-bottom: 1px solid #303d33;
+  padding: 12px 0; border-bottom: 1px solid var(--border);
 }
-.task input { width: 17px; height: 17px; flex: none; accent-color: #a5d9bd; }
+.task input { width: 17px; height: 17px; flex: none; accent-color: var(--accent); }
 .task span { flex: 1; overflow-wrap: anywhere; }
-.task small { display: block; font-size: 10px; color: #91a798; }
-.task .done { text-decoration: line-through; color: #819688; }
+.task small { display: block; font-size: 10px; color: var(--muted); }
+.task .done { text-decoration: line-through; color: var(--muted); }
 .task button { padding: 0 5px; background: none; border: 0; }
-.add { margin-top: 12px; color: #b5e1c6; }
+.add { margin-top: 12px; color: var(--accent); }
 .timeline { height: 650px; overflow-y: auto; border-radius: 10px; }
 .timeline-inner { position: relative; height: 1440px; margin-left: 58px; }
 .hour {
   position: absolute; width: 100%; height: 60px;
-  border-top: 1px solid #303d33;
+  border-top: 1px solid var(--border);
 }
-.hour span { position: absolute; left: -56px; top: 3px; font-size: 10px; color: #91a798; }
+.hour span { position: absolute; left: -56px; top: 3px; font-size: 10px; color: var(--muted); }
 .hour button { width: 100%; height: 100%; border: 0; background: transparent; }
 .timed { position: absolute; margin: 0; overflow: hidden; }
 .backdrop {
@@ -143,20 +132,20 @@ aside { width: 280px; flex-shrink: 0; }
 }
 .dialog {
   width: 440px; max-height: 90vh; overflow-y: auto;
-  background: #1c251f; border: 1px solid #526b59;
+  background: var(--panel); border: 1px solid var(--border);
   border-radius: 14px; padding: 25px;
 }
-label { display: block; margin: 15px 0; color: #b7ccbe; font-size: 12px; }
+label { display: block; margin: 15px 0; color: var(--text); font-size: 12px; }
 label input, label select, label textarea {
   display: block; width: 100%; padding: 10px; margin-top: 7px;
-  background: #131b16; color: #e5ece7; border: 1px solid #45594b;
+  background: var(--bg); color: var(--text); border: 1px solid var(--border);
   border-radius: 6px; color-scheme: dark;
 }
 textarea { min-height: 90px; }
 .actions { justify-content: flex-end; margin-top: 22px; }
-a { color: #a5d9bd; overflow-wrap: anywhere; }
+a { color: var(--accent); overflow-wrap: anywhere; }
 .error { color: #f1a8a8; }
-footer { padding-top: 25px; color: #7f9788; font-size: 11px; }
+footer { padding-top: 25px; color: var(--muted); font-size: 11px; }
 @media(max-width: 900px) {
   .layout { flex-direction: column; }
   aside { width: 100%; }
@@ -199,7 +188,7 @@ html, body, #root {
 .new-event {
   font-size: 11px;
   padding: 6px;
-  color: #b5e1c6;
+  color: var(--accent);
   background: transparent;
   border-color: transparent;
 }
@@ -209,11 +198,11 @@ html, body, #root {
   font-size: 11px;
   border: 0;
   background: none;
-  color: #b5e1c6;
+  color: var(--accent);
   text-align: left;
 }
-.day-card.weekend { background: #202923; }
-.day-card.weekend.outside { background: #1b241e; }
+.day-card.weekend { background: var(--raised); }
+.day-card.weekend.outside { background: var(--panel); }
 
 .month .event {
   padding: 3px 6px;
@@ -259,8 +248,8 @@ html, body, #root {
 }
 `;
 
-export default function App() {
-  const [data, setData] = useState(load);
+export default function App({ data, setData, profile }) {
+
   const [date, setDate] = useState(() => {
     const current = new Date();
     return key(move(current, -current.getDay()));
@@ -271,9 +260,7 @@ export default function App() {
   const [dialog, setDialog] = useState(null);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    localStorage.setItem("spiketail", JSON.stringify(data));
-  }, [data]);
+
 
   useEffect(() => {
     function cleanup() {
@@ -298,7 +285,7 @@ export default function App() {
       clearInterval(timer);
       window.removeEventListener("focus", cleanup);
     };
-  }, []);
+  }, [setData]);
 
   const selected = fromKey(date);
   const weekStart = selected;
@@ -364,6 +351,9 @@ export default function App() {
   function toggle(task, day) {
     setData((old) => ({
       ...old,
+      history: (task.global ? !task.completedAt : !task.done?.[day])
+        ? [...old.history, { id: crypto.randomUUID(), taskId: task.id, title: task.title, date: task.global ? key(new Date()) : day, at: Date.now() }]
+        : old.history,
       tasks: old.tasks.map((entry) =>
         entry.id !== task.id
           ? entry
@@ -512,7 +502,7 @@ export default function App() {
           <button onClick={() => setGlobalOpen(!globalOpen)}>
             {globalOpen ? "Hide" : "Show"} global tasks
           </button>
-          <button className="primary" onClick={() => open("event")}>＋ Create event</button>
+          <button className="primary" onClick={() => open("event")}>＋ Create event</button>{profile}
         </div>
       </header>
 
@@ -690,11 +680,11 @@ export default function App() {
         )}
       </div>
 
-      <footer>Saved in this browser · Device local time · No calendar integrations</footer>
+      <footer>Private account sync · Device local time · No calendar integrations</footer>
 
       {dialog && (
         <div className="backdrop">
-          <form className="dialog" onSubmit={save}>
+          <form className="dialog" role="dialog" aria-modal="true" aria-label={`${dialog.id ? "Edit" : "Add"} ${dialog.type}`} onSubmit={save}>
             <div className="heading">
               <h2>{dialog.id ? "Edit" : "Add"} {dialog.type}</h2>
               <button type="button" aria-label="Close" onClick={() => setDialog(null)}>×</button>

@@ -1,0 +1,32 @@
+import 'dotenv/config';
+import express from 'express';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createClient } from '@supabase/supabase-js';
+import { createApp } from './app.js';
+
+for (const name of ['SUPABASE_URL','SUPABASE_ANON_KEY','SUPABASE_SERVICE_ROLE_KEY','APP_ORIGIN','RATE_LIMIT_SECRET','RESEND_API_KEY','MAIL_FROM']) {
+  if (!process.env[name]) throw new Error(`Missing server configuration: ${name}`);
+}
+if (process.env.RATE_LIMIT_SECRET.length < 32) throw new Error('RATE_LIMIT_SECRET requires at least 32 random characters.');
+const production=process.env.NODE_ENV === 'production';
+const origin=new URL(process.env.APP_ORIGIN).origin;
+if(production && !origin.startsWith('https://')) throw new Error('Production requires HTTPS.');
+const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
+const db=createClient(process.env.SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,options);
+const authClient=()=>createClient(process.env.SUPABASE_URL,process.env.SUPABASE_ANON_KEY,options);
+async function sendUsername(address,username) {
+  const response=await fetch('https://api.resend.com/emails',{
+    method:'POST',headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,'Content-Type':'application/json'},
+    body:JSON.stringify({from:process.env.MAIL_FROM,to:address,subject:'Your Spiketail username',
+      text:username ? `Your Spiketail username is ${username}. If you did not request this email, you can ignore it.` : 'No confirmed Spiketail account was found for this email. If you did not request this email, you can ignore it.'}),
+    signal:AbortSignal.timeout(10000)
+  });
+  if(!response.ok) throw new Error('Recovery email could not be sent.');
+}
+const app=createApp({db,authClient,origin,production,rateSecret:process.env.RATE_LIMIT_SECRET,sendUsername,
+  trustProxy:process.env.TRUST_PROXY_HOPS ? Number(process.env.TRUST_PROXY_HOPS) : false});
+const dist=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../dist');
+app.use(express.static(dist,{index:false}));
+app.get('/{*path}',(req,res)=>res.sendFile(path.join(dist,'index.html')));
+app.listen(Number(process.env.PORT || 3001),'0.0.0.0',()=>console.log('Spiketail server ready.'));

@@ -1,0 +1,166 @@
+import express from 'express';
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import { createHash, randomBytes, createHmac } from 'node:crypto';
+import { email, username, signup, passwordValid, text, requireValue, validateState } from '../shared/validation.js';
+
+export const hash = value => createHash('sha256').update(value).digest('hex');
+export function createApp({ db, authClient, origin, production = false, rateSecret, sendUsername, trustProxy = false }) {
+  const app = express();
+  const cookie = production ? '__Host-spiketail' : 'spiketail';
+  const cookieOptions = { httpOnly: true, secure: production, sameSite: 'strict', path: '/' };
+  app.disable('x-powered-by');
+  app.set('trust proxy', trustProxy);
+  app.use(helmet({ contentSecurityPolicy: { directives: { 'style-src': ["'self'", "'unsafe-inline'"], 'img-src': ["'self'", 'data:'], 'connect-src': ["'self'"] } } }));
+  app.use('/api', (req,res,next) => {
+    res.set('Cache-Control','no-store');
+    // No CORS: exact Origin and JSON required for every state-changing request.
+    if (req.method !== 'GET' && (req.headers.origin !== origin || !req.is('application/json'))) return res.status(403).json({error:'Request origin or content type rejected.'});
+    next();
+  });
+  app.use(express.json({limit:'4mb'}));
+  app.use(cookieParser());
+  app.use('/api',(req,res,next)=>{
+    if(req.method!=='GET' && (!req.body || Array.isArray(req.body) || typeof req.body!=='object'))return res.status(400).json({error:'A JSON object is required.'});
+    next();
+  });
+  const checked = result => { if (result.error) throw Object.assign(new Error('Service unavailable. Please try again.'), {status:503}); return result.data; };
+  async function rate(key, limit, seconds) {
+    const bucket = createHmac('sha256',rateSecret).update(key).digest('hex');
+    requireValue(checked(await db.rpc('take_rate',{p_bucket:bucket,p_limit:limit,p_seconds:seconds})), 'Too many attempts. Please try again later.',429);
+  }
+  app.use('/api', async (req,res,next) => {
+    try { await rate(`all:${req.ip}`,600,60); next(); } catch(e) { next(e); }
+  });
+  async function authRate(req, limit = 10) {
+    await rate(`auth-ip:${req.ip}`,30,900);
+    const identifier = String(req.account || req.body.identifier || req.body.email || '').trim().toLowerCase().slice(0,254);
+    await rate(`auth-id:${identifier}`,limit,900);
+  }
+  async function session(req,res,next) {
+    try {
+      const token = req.cookies[cookie];
+      requireValue(typeof token === 'string' && /^[a-f0-9]{64}$/.test(token), 'Please log in.',401);
+      const rows = checked(await db.rpc('check_app_session',{p_hash:hash(token),p_touch:req.path === '/api/activity'}));
+      requireValue(rows?.length === 1,'Session expired. Please log in.',401);
+      req.account = rows[0].user_id;
+      req.sessionHash = hash(token);
+      next();
+    } catch(e) { next(e); }
+  }
+  async function identity(identifier) {
+    return checked(await db.rpc('login_identity',{p_identifier:identifier}))?.[0];
+  }
+  async function establish(user,res,req,version) {
+    requireValue(user?.email_confirmed_at,'Confirm your email before logging in.',401);
+    if (req.cookies[cookie]) checked(await db.from('app_sessions').delete().eq('token_hash',hash(req.cookies[cookie])));
+    const token = randomBytes(32).toString('hex');
+    requireValue(checked(await db.rpc('establish_app_session',{p_hash:hash(token),p_user:user.id,p_version:version})), 'Account credentials changed. Please log in again.',401);
+    // Browser-session cookie; database is the authority for the inactivity deadline.
+    res.cookie(cookie,token,cookieOptions);
+    res.json({ok:true});
+  }
+  app.post('/api/auth/signup', async(req,res) => {
+    await authRate(req);
+    const input = signup(req.body);
+    const client = authClient();
+    const {error} = await client.auth.signUp({email:input.email,password:input.password,options:{data:{name:input.name,username:input.username}}});
+    // Do not reveal whether a username/email already exists. The DB unique constraint arbitrates races.
+    if (error && ![400,422,500].includes(error.status)) throw Object.assign(new Error('Signup unavailable. Please try again.'),{status:503});
+    res.json({message:'If the details are available, a confirmation code has been emailed. Otherwise try another username or recover your account.'});
+  });
+  app.post('/api/auth/verify', async(req,res) => {
+    await authRate(req);
+    const address=email(req.body.email);
+    const profile=await identity(address);
+    requireValue(typeof req.body.code === 'string' && /^\d{6,10}$/.test(req.body.code),'Enter the emailed code.');
+    const {data,error}=await authClient().auth.verifyOtp({email:address,token:req.body.code,type:'signup'});
+    requireValue(!error && data.user && profile?.id===data.user.id,'Invalid or expired code.',401);
+    await establish(data.user,res,req,profile.credential_version);
+  });
+  app.post('/api/auth/resend', async(req,res) => {
+    await authRate(req,4);
+    const result = await authClient().auth.resend({type:'signup',email:email(req.body.email)});
+    if(result.error && result.error.status >= 500) throw Object.assign(new Error('Email service unavailable.'),{status:503});
+    res.json({message:'If eligible, a new confirmation code has been sent.'});
+  });
+  app.post('/api/auth/login', async(req,res) => {
+    await authRate(req);
+    requireValue(text(req.body.identifier,1,254) && text(req.body.password,1,128),'Enter your login and password.');
+    requireValue(passwordValid(req.body.password),'Invalid login or unconfirmed email.',401);
+    const identifier=req.body.identifier.trim().toLowerCase();
+    if(!identifier.includes('@'))username(identifier);
+    const profile=await identity(identifier);
+    const {data,error}=await authClient().auth.signInWithPassword({email:profile?.email || 'missing-user@invalid.example',password:req.body.password});
+    requireValue(!error && data.user?.email_confirmed_at && profile?.id===data.user.id,'Invalid login or unconfirmed email.',401);
+    await establish(data.user,res,req,profile.credential_version);
+  });
+  app.post('/api/auth/recover', async(req,res) => {
+    await authRate(req,4);
+    const address=email(req.body.email);
+    requireValue(['username','password'].includes(req.body.kind));
+    if(req.body.kind === 'password') {
+      const result=await authClient().auth.resetPasswordForEmail(address);
+      if(result.error && result.error.status >= 500) throw Object.assign(new Error('Email service unavailable.'),{status:503});
+    } else {
+      // Always queue the same provider request, including for unknown emails, to limit timing leaks.
+      const {data,error}=await db.rpc('lookup_username_email',{p_email:address});
+      checked({data,error});
+      await sendUsername(address,data?.[0]?.username);
+    }
+    res.json({message:'If an eligible account exists, recovery instructions have been emailed.'});
+  });
+  app.post('/api/auth/reset', async(req,res) => {
+    await authRate(req,5);
+    const address=email(req.body.email);
+    requireValue(passwordValid(req.body.password) && req.body.password === req.body.passwordAgain,'Passwords must match and meet all requirements.');
+    requireValue(typeof req.body.code === 'string' && /^\d{6,10}$/.test(req.body.code),'Enter the emailed code.');
+    const {data,error}=await authClient().auth.verifyOtp({email:address,token:req.body.code,type:'recovery'});
+    requireValue(!error && data.user,'Invalid or expired recovery code.',401);
+    checked(await db.from('app_sessions').delete().eq('user_id',data.user.id));
+    checked(await db.auth.admin.updateUserById(data.user.id,{password:req.body.password}));
+    res.clearCookie(cookie,cookieOptions).json({message:'Password reset. Log in again on each device.'});
+  });
+  app.get('/api/account',session,async(req,res) => {
+    const profile=checked(await db.from('profiles').select('name,username').eq('id',req.account).single());
+    res.json(profile);
+  });
+  app.post('/api/activity',session,(req,res) => res.json({ok:true}));
+  app.post('/api/logout',session,async(req,res) => {
+    checked(await db.from('app_sessions').delete().eq('token_hash',req.sessionHash));
+    res.clearCookie(cookie,cookieOptions).json({ok:true});
+  });
+  app.patch('/api/account/name',session,async(req,res) => {
+    requireValue(text(req.body.name,1,80),'Name must be 1–80 characters.');
+    checked(await db.from('profiles').update({name:req.body.name.trim()}).eq('id',req.account));
+    res.json({ok:true});
+  });
+  app.post('/api/account/password',session,async(req,res) => {
+    await authRate(req,5);
+    requireValue(passwordValid(req.body.password) && req.body.password === req.body.passwordAgain,'Passwords must match and meet all requirements.');
+    requireValue(text(req.body.currentPassword,1,128),'Enter your current password.');
+    const user=checked(await db.auth.admin.getUserById(req.account)).user;
+    const {error}=await authClient().auth.signInWithPassword({email:user.email,password:req.body.currentPassword});
+    requireValue(!error,'Current password is incorrect.',400);
+    checked(await db.from('app_sessions').delete().eq('user_id',req.account));
+    checked(await db.auth.admin.updateUserById(req.account,{password:req.body.password}));
+    res.clearCookie(cookie,cookieOptions).json({message:'Password changed. Log in again on each device.'});
+  });
+  app.get('/api/state',session,async(req,res) => {
+    res.json(checked(await db.from('account_state').select('data,revision').eq('user_id',req.account).single()));
+  });
+  app.put('/api/state',session,async(req,res) => {
+    const data=validateState(req.body.data);
+    requireValue(Number.isSafeInteger(req.body.revision) && req.body.revision >= 0,'Invalid revision.');
+    const row=checked(await db.from('account_state').update({data,revision:req.body.revision+1}).eq('user_id',req.account).eq('revision',req.body.revision).select('revision').maybeSingle());
+    requireValue(row,'Another device changed this calendar. Resolve the conflict before saving.',409);
+    res.json(row);
+  });
+  app.use('/api',(req,res) => res.status(404).json({error:'Not found.'}));
+  // Express recognizes an error handler by its four-argument signature.
+  app.use((err,req,res,_next) => {
+    const status=err.status || 500;
+    res.status(status).json({error:status < 500 ? err.message : 'Service unavailable. Please try again.'});
+  });
+  return app;
+}
