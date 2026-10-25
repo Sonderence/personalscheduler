@@ -40,14 +40,41 @@ test('all nine themes can be selected and saved; old Grass accounts show Spiketa
     await page.getByRole('button',{name:'Ada ▾'}).click();
   }
 });
-test('signup collects duplicate email/password, shows strength, and verifies an emailed code',async({page})=>{
-  await backend(page,{loggedIn:false});await page.goto('/');await page.getByRole('button',{name:'Sign up',exact:true}).click();
+test('signup collects duplicate email/password, shows strength, and verifies an emailed code',async({page},testInfo)=>{
+  await backend(page,{loggedIn:false});await page.goto('/');
+  await expect(page.locator('.auth-input-group').first().getByRole('button',{name:'Forgot username'})).toBeVisible();
+  await expect(page.locator('.auth-input-group').nth(1).getByRole('button',{name:'Forgot password'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Confirm email',exact:true})).toHaveCount(0);
+  await page.screenshot({path:testInfo.outputPath('login.png'),fullPage:true});
+  await page.getByRole('button',{name:'Sign up',exact:true}).click();
+  await expect(page.getByText('Calm the daily buzz. Your calendar and tasks, across your devices.')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Forgot username'})).toHaveCount(0);await expect(page.getByRole('button',{name:'Forgot password'})).toHaveCount(0);
+  await expect(page.locator('.auth-switch')).toContainText('Already have an account? Sign in');
+  await page.screenshot({path:testInfo.outputPath('signup.png'),fullPage:true});
   await page.getByLabel('Name',{exact:true}).fill('Ada');await page.getByLabel('Username',{exact:true}).fill('ada');
   await page.getByLabel('Email',{exact:true}).fill('ada@example.com');await page.getByLabel('Confirm email',{exact:true}).fill('ada@example.com');
   await page.getByLabel('Password',{exact:true}).fill('very-secure123!');await page.getByLabel('Confirm password',{exact:true}).fill('very-secure123!');
   await expect(page.getByText(/Strength: Good/)).toBeVisible();await page.getByRole('button',{name:'Continue',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Confirm your email'})).toBeVisible();await page.getByLabel('Emailed confirmation code').fill('123456');await page.getByRole('button',{name:'Continue',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Verify your email address to create your new account'})).toBeVisible();
+  await expect(page.getByText('ada@example.com',{exact:false})).toBeVisible();
+  await expect(page.locator('.code-digits input')).toHaveCount(6);
+  await page.getByRole('button',{name:'Resend',exact:true}).click();
+  await page.screenshot({path:testInfo.outputPath('confirmation.png'),fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  await page.getByLabel('Confirmation code digit 1',{exact:true}).fill('12345678');
+  await expect(page.locator('.code-digits input')).toHaveCount(8);
+  await expect(page.getByRole('button',{name:'Cancel',exact:true})).toBeInViewport();
+  await page.getByLabel('Confirmation code digit 1',{exact:true}).fill('123456');
+  await expect(page.locator('.code-digits input')).toHaveCount(6);
+  await expect(page.getByLabel('Confirmation code digit 6',{exact:true})).toHaveValue('6');
+  await page.getByRole('button',{name:'Continue',exact:true}).click();
   await expect(page.getByRole('button',{name:'Ada ▾'})).toBeVisible();
+});
+test('login recovery links and signup sign-in link navigate to their intended forms',async({page})=>{
+  await backend(page,{loggedIn:false});await page.goto('/');
+  await page.getByRole('button',{name:'Forgot username'}).click();await expect(page.getByRole('heading',{name:'Recover username'})).toBeVisible();
+  await page.getByRole('button',{name:'Back to sign in'}).click();await page.getByRole('button',{name:'Forgot password'}).click();await expect(page.getByRole('heading',{name:'Reset password'})).toBeVisible();
+  await page.getByRole('button',{name:'Back to sign in'}).click();await page.getByRole('button',{name:'Sign up',exact:true}).click();await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('heading',{name:'Log in',exact:true})).toBeVisible();
 });
 test('explicit import, task completion, theme sync and logout preserve calendar controls',async({page},testInfo)=>{
   const api=await backend(page,{legacy:true});await page.goto('/');

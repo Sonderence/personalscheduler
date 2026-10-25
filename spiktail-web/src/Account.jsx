@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { THEMES, normalizeTheme, passwordValid, strength } from '../shared/validation';
 
@@ -8,6 +8,26 @@ export function PasswordFields({fields,setFields,current=false}) {
     <p id="password-help" className="muted">8–128 characters, including a number and special character. Strength: {strength(fields.password || '')}</p>
     <meter min="0" max="3" value={!passwordValid(fields.password) ? 0 : fields.password.length < 12 ? 1 : fields.password.length < 16 ? 2 : 3} aria-label="Password strength"/>
     <label>Confirm password<input type="password" required maxLength={128} autoComplete="new-password" value={fields.passwordAgain || ''} onChange={e=>setFields({...fields,passwordAgain:e.target.value})}/></label></>;
+}
+function ConfirmationCode({onChange,disabled}) {
+  const [digits,setDigits]=useState(Array(6).fill(''));
+  const inputs=useRef([]);
+  function update(index,value){
+    const numbers=value.replace(/\D/g,'').slice(0,10);
+    const next=index===0 && numbers.length>1 ? Array(Math.max(6,numbers.length)).fill('') : [...digits];
+    if(numbers.length>1){
+      const count=Math.max(6,Math.min(10,index+numbers.length));
+      while(next.length<count)next.push('');
+      for(let i=0;i<numbers.length && index+i<10;i++)next[index+i]=numbers[i];
+    }else next[index]=numbers;
+    setDigits(next);onChange(next.join(''));
+    if(numbers)requestAnimationFrame(()=>inputs.current[Math.min(next.length-1,index+numbers.length)]?.focus());
+  }
+  return <fieldset className="code-field"><legend>Please enter the code here</legend><div className="code-digits">
+    {digits.map((digit,index)=><input key={index} ref={el=>{inputs.current[index]=el;}} aria-label={`Confirmation code digit ${index+1}`} autoFocus={index===0} type="text" inputMode="numeric" autoComplete={index===0 ? 'one-time-code':'off'} required pattern="[0-9]" maxLength={10} value={digit} disabled={disabled}
+      onFocus={e=>e.target.select()} onChange={e=>update(index,e.target.value)} onPaste={e=>{e.preventDefault();update(index,e.clipboardData.getData('text'));}}
+      onKeyDown={e=>{if(e.key==='Backspace' && !digit && index>0){e.preventDefault();inputs.current[index-1]?.focus();}if(e.key==='ArrowLeft' && index>0){e.preventDefault();inputs.current[index-1]?.focus();}if(e.key==='ArrowRight' && index<digits.length-1){e.preventDefault();inputs.current[index+1]?.focus();}}}/>)}
+  </div></fieldset>;
 }
 export function Auth({onLogin}) {
   const [mode,setMode]=useState('login');
@@ -29,19 +49,32 @@ export function Auth({onLogin}) {
       else setMessage(result.message);
     } catch(err) {setError(err.message);} finally {setBusy(false);}
   }
-  return <main className="auth-shell"><div className="panel"><h1 className="brand">Spiketail</h1><p className="muted">Calm the daily buzz. Your calendar, across your devices.</p>
-    <h2>{({login:'Log in',signup:'Create account',verify:'Confirm your email',username:'Recover username',password:'Reset password',reset:'Enter recovery code'})[mode]}</h2>
+  const link=(label,next)=> <button className="text-link" type="button" disabled={busy} onClick={()=>changeMode(next)}>{label}</button>;
+  async function resend(){setBusy(true);setError('');try{const r=await api('/auth/resend',{email:fields.email});setMessage(r.message);}catch(e){setError(e.message);}finally{setBusy(false);}}
+  return <main className={`auth-shell ${mode==='verify' ? 'confirmation-shell':''}`}><div className="panel"><h1 className="brand">Spiketail</h1><p className="muted auth-tagline">Calm the daily buzz. Your calendar and tasks, across your devices.</p>
+    {mode==='verify' ? <>
+      <svg className="confirmation-icon" viewBox="0 0 80 80" fill="none" aria-hidden="true"><path d="M12 29 40 9l28 20v36H12V29Z" stroke="currentColor" strokeWidth="2"/><path d="M22 16h36v32H22z" fill="var(--raised)" stroke="currentColor" strokeWidth="2"/><path d="m12 29 28 21 28-21M12 65l22-20m34 20L46 45" stroke="currentColor" strokeWidth="2"/><path d="M30 29h20M30 36h20" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/></svg>
+      <h2 className="confirmation-title">Verify your email address to create your new account</h2>
+      <p className="muted confirmation-description">An email with a verification code has been sent to <strong>{fields.email}</strong></p>
+      <form className="confirmation-form" onSubmit={submit}>
+        <ConfirmationCode disabled={busy} onChange={code=>setFields(old=>({...old,code}))}/>
+        <p className="confirmation-resend">Did not get an email? <button type="button" className="text-link" disabled={busy} onClick={resend}>Resend</button></p>
+        {error && <p className="error" role="alert">{error}</p>}{message && <p role="status">{message}</p>}
+        <div className="confirmation-actions"><button type="button" disabled={busy} onClick={()=>changeMode('login')}>Cancel</button><button className="primary" disabled={busy}>{busy?'Please wait…':'Continue'}</button></div>
+      </form>
+    </> : <>
+    <h2>{({login:'Log in',signup:'Create account',username:'Recover username',password:'Reset password',reset:'Enter recovery code'})[mode]}</h2>
     <form onSubmit={submit}>
       {mode === 'signup' && <>{field('Name','name','text','name')}{field('Username','username','text','username')}<p className="muted">3–30 letters, numbers, or underscores. Usernames are unique and cannot be changed.</p></>}
-      {mode === 'login' ? <>{field('Username or email','identifier','text','username')}{field('Password','password','password','current-password')}</> : field('Email','email','email','email')}
+      {mode === 'login' ? <><div className="auth-input-group">{field('Username or email','identifier','text','username')}{link('Forgot username','username')}</div><div className="auth-input-group">{field('Password','password','password','current-password')}{link('Forgot password','password')}</div></> : field('Email','email','email','email')}
       {mode === 'signup' && field('Confirm email','emailAgain','email','email')}
       {['signup','reset'].includes(mode) && <PasswordFields fields={fields} setFields={setFields}/>}
-      {['verify','reset'].includes(mode) && field('Emailed confirmation code','code','text','one-time-code')}
+      {mode === 'reset' && field('Emailed confirmation code','code','text','one-time-code')}
       {error && <p className="error" role="alert">{error}</p>}{message && <p role="status">{message}</p>}
       <button className="primary" disabled={busy}>{busy ? 'Please wait…':'Continue'}</button>
     </form>
-    {mode === 'verify' && <button disabled={busy} onClick={async()=>{setBusy(true);try{const r=await api('/auth/resend',{email:fields.email});setMessage(r.message);}catch(e){setError(e.message);}finally{setBusy(false);}}}>Resend code</button>}
-    <nav className="auth-links" aria-label="Account options">{[['login','Log in'],['signup','Sign up'],['verify','Confirm email'],['username','Forgot username'],['password','Forgot password']].filter(([k])=>k!==mode).map(([k,label])=><button type="button" key={k} disabled={busy} onClick={()=>changeMode(k)}>{label}</button>)}</nav>
+    <p className="auth-switch">{mode==='login' ? <>Don’t already have an account? {link('Sign up','signup')}</> : mode==='signup' ? <>Already have an account? {link('Sign in','login')}</> : link('Back to sign in','login')}</p>
+    </>}
   </div></main>;
 }
 export function Profile({account,onLogout,onName,theme,onTheme,history,hasUnsaved=false}) {
