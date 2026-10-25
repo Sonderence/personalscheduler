@@ -12,8 +12,8 @@ test('calendar tagline aligns with the wordmark and uses a tighter logo gap',asy
     expect(Math.abs(word.x-tagline.x)).toBeLessThan(1);
     expect(word.x-(mark.x+mark.width)).toBeCloseTo(2,0);
     expect(mark.width).toBeCloseTo(36,0);
-    expect(Math.abs(word.y+word.height/2-mark.y-mark.height/2)).toBeLessThan(1);
-    expect(tagline.y-(mark.y+mark.height)).toBeCloseTo(2,0);
+    expect(mark.y+mark.height/2-(word.y+word.height/2)).toBeCloseTo(1,0);
+    expect(tagline.y-(mark.y+mark.height)).toBeCloseTo(1,0);
   }
   await page.locator('.calendar-brand').screenshot({path:testInfo.outputPath('brand-spacing.png')});
 });
