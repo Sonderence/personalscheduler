@@ -1,3 +1,4 @@
+import { EVENT_COLORS, LEGACY_EVENT_COLORS } from './calendar.js';
 export const THEMES = ['Spiketail', 'Fire', 'Earth', 'Forest', 'Air', 'Metal', 'Ice', 'Water', 'Thunder'];
 export const normalizeTheme = theme => theme === 'Grass' ? 'Spiketail' : theme;
 export const IDLE_MS = 36 * 60 * 60 * 1000;
@@ -34,6 +35,7 @@ const timeValid = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test
 export function validateState(value) {
   requireValue(value && Array.isArray(value.events) && Array.isArray(value.tasks) && Array.isArray(value.history), 'Invalid calendar data.');
   requireValue(THEMES.includes(normalizeTheme(value.theme)), 'Invalid theme.');
+  requireValue(value.importDismissed===undefined || typeof value.importDismissed==='boolean','Invalid import preference.');
   requireValue(value.events.length <= 5000 && value.tasks.length <= 5000 && value.history.length <= 20000, 'Account data limit exceeded.');
   for (const [kind, list] of [['event', value.events], ['task', value.tasks]]) {
     const ids = new Set();
@@ -44,12 +46,12 @@ export function validateState(value) {
       requireValue(typeof item.global === 'boolean' && dateValid(item.date), 'Invalid item date.');
       requireValue(['none','daily','weekly'].includes(item.repeat), 'Invalid repeat rule.');
       requireValue(text(item.description, 0, 10000), 'Invalid description.');
-      if (kind === 'event') requireValue(!item.global && item.repeat === 'none' && timeValid(item.start) && timeValid(item.end) && item.end > item.start && ['Green','Blue','Purple','Orange','Pink','Red'].includes(item.color), 'Invalid event time or color.');
+      if (kind === 'event') requireValue(!item.global && item.repeat === 'none' && (item.endNextDay===undefined || typeof item.endNextDay==='boolean') && timeValid(item.start) && timeValid(item.end) && (item.endNextDay ? item.end<=item.start : item.end>item.start) && Object.hasOwn({...EVENT_COLORS,...LEGACY_EVENT_COLORS},item.color), 'Invalid event time or color.');
       if (item.done !== undefined) requireValue(item.done && typeof item.done === 'object' && !Array.isArray(item.done) && Object.keys(item.done).length <= 20000 && Object.entries(item.done).every(([k,v]) => dateValid(k) && typeof v === 'boolean'), 'Invalid completion dates.');
       if (item.completedAt != null) requireValue(Number.isSafeInteger(item.completedAt) && item.completedAt > 0, 'Invalid completion time.');
     }
   }
   for (const h of value.history) requireValue(h && text(h.id,1,200) && text(h.taskId,1,100) && text(h.title,1,200) && dateValid(h.date) && Number.isSafeInteger(h.at) && h.at > 0, 'Invalid completion history.');
   // Only known top-level fields persist; no account identifiers are accepted here.
-  return { events: value.events, tasks: value.tasks, history: value.history, theme: normalizeTheme(value.theme) };
+  return { events: value.events, tasks: value.tasks, history: value.history, theme: normalizeTheme(value.theme), ...(value.importDismissed===undefined?{}:{importDismissed:value.importDismissed}) };
 }

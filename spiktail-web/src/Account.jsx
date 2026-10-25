@@ -84,12 +84,19 @@ export function Profile({account,onLogout,onName,theme,onTheme,history,hasUnsave
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const [open,setOpen]=useState(false);
+  const profileRoot=useRef(null);
+  useEffect(()=>{
+    if(!open)return;
+    function outside(e){if(!profileRoot.current?.contains(e.target))setOpen(false);}
+    document.addEventListener('pointerdown',outside);document.addEventListener('focusin',outside);
+    return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('focusin',outside);};
+  },[open]);
   useEffect(()=>{function escape(e){if(e.key==='Escape'){setMode('');setOpen(false);}}window.addEventListener('keydown',escape);return()=>window.removeEventListener('keydown',escape);},[]);
   async function submit(e){e.preventDefault();setBusy(true);setError('');try{
     if(mode === 'name'){await api('/account/name',{name:fields.name},'PATCH');onName(fields.name.trim());setMode('');}
     else {await api('/account/password',fields);onLogout();}
   }catch(e){setError(e.message);}finally{setBusy(false);}}
-  return <div className="profile"><button aria-expanded={open} onClick={()=>setOpen(!open)}>{account.name} ▾</button>
+  return <div className="profile" ref={profileRoot}><button aria-expanded={open} onClick={()=>setOpen(!open)}>{account.name} ▾</button>
     {open && <section className="profile-menu panel" aria-label="Profile options"><p>@{account.username}</p>
       <button onClick={()=>{setMode('name');setFields({name:account.name});setError('');setOpen(false);}}>Change name</button>
       <button onClick={()=>{setMode('password');setFields({});setError('');setOpen(false);}}>Change password</button>

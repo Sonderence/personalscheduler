@@ -6,7 +6,7 @@ Do not add transforms, crop the viewBox, mirror, or alter the paths/gaps.
 
 `src/SpiketailLogo.jsx` uses the kit's React component with only its color variables adapted:
 the mark uses the active `--accent`, and the live wordmark inherits the existing brand text color.
-The header and every account/recovery screen use this shared lockup at 40px mark size.
+The header and every account/recovery screen use this shared lockup with a 36px mark and unchanged wordmark size.
 The mark is decorative next to the readable name. A standalone meaningful mark can use the
 component's `title` prop, which creates a unique accessible title via React useId.
 

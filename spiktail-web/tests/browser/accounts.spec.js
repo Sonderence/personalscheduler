@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { THEMES } from '../../shared/validation.js';
+import { THEME_EVENT_COLOR } from '../../shared/calendar.js';
 test('calendar tagline aligns with the wordmark and uses a tighter logo gap',async({page},testInfo)=>{
   await backend(page);await page.goto('/');
   await expect(page.locator('.calendar-brand')).toBeVisible();
@@ -10,6 +11,8 @@ test('calendar tagline aligns with the wordmark and uses a tighter logo gap',asy
     const mark=await page.locator('.calendar-brand svg').boundingBox();
     expect(Math.abs(word.x-tagline.x)).toBeLessThan(1);
     expect(word.x-(mark.x+mark.width)).toBeCloseTo(2,0);
+    expect(mark.width).toBeCloseTo(36,0);
+    expect(Math.abs(word.y+word.height/2-mark.y-mark.height/2)).toBeLessThan(1);
     expect(tagline.y-(mark.y+mark.height)).toBeCloseTo(2,0);
   }
   await page.locator('.calendar-brand').screenshot({path:testInfo.outputPath('brand-spacing.png')});
@@ -55,7 +58,10 @@ test('all nine themes can be selected and saved; old Grass accounts show Spiketa
       return {fill:getComputedStyle(svg).fill,expected,transform:getComputedStyle(svg).transform};
     });
     expect(colors.fill).toBe(colors.expected);expect(colors.transform).toBe('none');
-    await page.getByRole('button',{name:'Ada ▾'}).click();
+    await page.getByRole('button',{name:'＋ Create event',exact:true}).click();
+    await expect(page.getByLabel('Color',{exact:true})).toHaveValue(THEME_EVENT_COLOR[theme]);
+    await expect(page.getByLabel('Color',{exact:true}).locator('option')).toHaveCount(9);
+    await page.getByRole('button',{name:'Close',exact:true}).click();
     await page.screenshot({path:testInfo.outputPath(`${theme.toLowerCase()}.png`),fullPage:true});
     await page.getByRole('button',{name:'Ada ▾'}).click();
   }
@@ -154,4 +160,60 @@ test('failed saves retain edits and can be retried without reload',async({page})
   const api=await backend(page);await page.goto('/');await expect(page.getByRole('button',{name:'Ada ▾'})).toBeVisible();api.setFailSave(true);
   await page.getByRole('button',{name:'Ada ▾'}).click();await page.getByLabel('Theme',{exact:true}).selectOption('Water');await expect(page.getByRole('status').first()).toContainText('Service unavailable. Please try again.');
   expect(api.writes.length).toBe(0);api.setFailSave(false);await page.getByRole('button',{name:'Retry save'}).click();await expect.poll(()=>api.writes.length).toBe(1);expect(api.writes[0].data.theme).toBe('Water');
+});
+
+test.describe('calendar refinements',()=>{
+  test.use({timezoneId:'America/Chicago'});
+  test('day view starts at 7am, menus dismiss outside, and Global Tasks collapses in its card',async({page},testInfo)=>{
+    await backend(page,{legacy:true});await page.goto('/');
+    await page.getByRole('button',{name:'Import browser data',exact:true}).click();
+    await page.getByRole('button',{name:'Ada ▾'}).click();await expect(page.getByRole('region',{name:'Profile options'})).toBeVisible();
+    await page.getByRole('heading',{name:/2026/}).click();await expect(page.getByRole('region',{name:'Profile options'})).toHaveCount(0);
+    await page.locator('.global-disclosure summary').click();await expect(page.getByText('Imported task',{exact:true})).toBeHidden();
+    await expect(page.locator('.global-disclosure summary')).toHaveAttribute('aria-label','Expand global tasks');
+    await page.locator('.global-disclosure summary').click();await expect(page.getByText('Imported task',{exact:true})).toBeVisible();
+    await expect(page.locator('header').getByText('Hide global tasks',{exact:true})).toHaveCount(0);
+    const card=page.locator('.week .day-card').first();
+    const button=await card.locator('.new-event').boundingBox(),date=await card.locator('.date-button').boundingBox(),bounds=await card.boundingBox();
+    expect(Math.abs(date.x-bounds.x-(bounds.x+bounds.width-button.x-button.width))).toBeLessThan(1);
+    expect(Math.abs(date.y+date.height/2-button.y-button.height/2)).toBeLessThan(1);
+    await page.getByRole('button',{name:'Day',exact:true}).click();
+    await expect.poll(()=>page.locator('.timeline').evaluate(el=>el.scrollTop)).toBe(420);
+    await page.getByRole('button',{name:'Week',exact:true}).click();await page.getByRole('button',{name:'Day',exact:true}).click();
+    await expect.poll(()=>page.locator('.timeline').evaluate(el=>el.scrollTop)).toBe(420);
+    await page.screenshot({path:testInfo.outputPath('day-view.png'),fullPage:true});
+  });
+  test('date picker highlights use the active theme and support keyboard selection',async({page},testInfo)=>{
+    await backend(page,{theme:'Fire'});await page.goto('/');await page.getByRole('button',{name:'Choose date',exact:true}).click();
+    const picker=page.getByRole('dialog',{name:'Choose calendar date'});await expect(picker).toBeVisible();
+    const selected=picker.locator('[aria-pressed="true"]');
+    const colors=await selected.evaluate(el=>({background:getComputedStyle(el).backgroundColor,accent:getComputedStyle(document.querySelector('.brand svg')).fill}));expect(colors.background).toBe(colors.accent);
+    await selected.focus();await page.keyboard.press('ArrowRight');const next=await page.evaluate(()=>document.activeElement.getAttribute('data-date'));await page.keyboard.press('Enter');
+    await expect(picker).toHaveCount(0);await page.getByRole('button',{name:'Choose date',exact:true}).click();await expect(picker.locator('[aria-pressed="true"]')).toHaveAttribute('data-date',next);
+    await page.screenshot({path:testInfo.outputPath('themed-date-picker.png'),fullPage:true});
+    await page.keyboard.press('Escape');await expect(picker).toHaveCount(0);
+    await page.getByRole('button',{name:'Choose date',exact:true}).click();
+    await page.getByLabel('Enter date (YYYY-MM-DD)',{exact:true}).fill('2026-12-15');await page.getByRole('button',{name:'Go',exact:true}).click();
+    await page.getByRole('button',{name:'Choose date',exact:true}).click();await expect(picker.locator('[aria-pressed="true"]')).toHaveAttribute('data-date','2026-12-15');
+    await page.keyboard.press('Escape');await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Choose date',exact:true}).click();
+    const box=await picker.boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(390);
+    await page.keyboard.press('Escape');await page.getByRole('button',{name:'＋ Create event',exact:true}).click();await page.getByRole('button',{name:'Event or task date',exact:true}).click();
+    await expect(picker).toBeVisible();await page.keyboard.press('Escape');await expect(picker).toHaveCount(0);await expect(page.getByRole('dialog',{name:'Add event',exact:true})).toBeVisible();
+  });
+  test('Don’t Import needs confirmation and stays dismissed after reloading without deleting local data',async({page})=>{
+    const api=await backend(page,{legacy:true});await page.goto('/');await page.getByRole('button',{name:'Don’t Import',exact:true}).click();
+    await expect(page.getByRole('alertdialog')).toContainText('Nothing will be imported or deleted');
+    await page.getByRole('button',{name:'No, keep asking'}).click();await expect(page.getByRole('button',{name:'Don’t Import',exact:true})).toBeVisible();
+    await page.getByRole('button',{name:'Don’t Import',exact:true}).click();await page.getByRole('button',{name:'Yes, don’t ask again'}).click();
+    await expect.poll(()=>api.writes.at(-1)?.data.importDismissed).toBe(true);
+    await page.reload();await expect(page.getByRole('button',{name:'Ada ▾'})).toBeVisible();await expect(page.getByRole('button',{name:'Don’t Import',exact:true})).toHaveCount(0);
+    expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('spiketail')).tasks[0].title)).toBe('Imported task');expect(api.writes.at(-1).data.tasks).toHaveLength(0);
+  });
+  test('event defaults obey the grace period and overnight events persist across both dates',async({page})=>{
+    const api=await backend(page);await page.clock.setFixedTime(new Date('2026-10-25T15:01:00-05:00'));await page.goto('/');
+    await page.getByRole('button',{name:'＋ Create event',exact:true}).click();await expect(page.getByLabel('Starts',{exact:true})).toHaveValue('15:00');await expect(page.getByLabel('Ends',{exact:true})).toHaveValue('16:00');await page.getByRole('button',{name:'Close',exact:true}).click();
+    await page.clock.setFixedTime(new Date('2026-10-25T15:04:00-05:00'));await page.getByRole('button',{name:'＋ Create event',exact:true}).click();await expect(page.getByLabel('Starts',{exact:true})).toHaveValue('15:30');await expect(page.getByLabel('Ends',{exact:true})).toHaveValue('16:30');await page.getByRole('button',{name:'Close',exact:true}).click();
+    await page.clock.setFixedTime(new Date('2026-10-25T23:04:00-05:00'));await page.getByRole('button',{name:'＋ Create event',exact:true}).click();await expect(page.getByLabel('Starts',{exact:true})).toHaveValue('23:30');await expect(page.getByLabel('Ends',{exact:true})).toHaveValue('00:30');await expect(page.getByRole('checkbox',{name:'Ends next day'})).toBeChecked();
+    await page.getByLabel('Title',{exact:true}).fill('Overnight test');await page.getByRole('button',{name:'Save',exact:true}).click();await expect.poll(()=>api.writes.at(-1)?.data.events.length).toBe(1);expect(api.writes.at(-1).data.events[0].endNextDay).toBe(true);await expect(page.getByRole('button',{name:/Overnight test/})).toHaveCount(2);
+  });
 });

@@ -85,6 +85,13 @@ Maintenance is for storage only; server expiry and rate limits do not depend on 
 
 ## Verification
 
+Calendar refinements: Day View initially scrolls to 7 a.m., with earlier hours still available.
+New events default to the next half-hour, allowing the prior half-hour for exactly three minutes after it,
+and end one hour later. Overnight events use an `endNextDay` flag and appear on both dates.
+Each theme supplies a named event-color default; older saved colors remain supported.
+The confirmed “Don’t Import” choice saves `importDismissed` on the account, preserving browser data.
+These JSON fields require the updated Node server but no additional database migration.
+
 ```sh
 npm test
 npm run lint

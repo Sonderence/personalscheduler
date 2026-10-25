@@ -76,3 +76,9 @@ test('signup shows safe actionable errors for upstream password policy and email
   auth.resend=async()=>({error:{status:429,code:'over_email_send_rate_limit'}});
   const limited=await request('/auth/resend',{method:'POST',body:{email:body.email}});assert.equal(limited.status,429);assert.match(await limited.text(),/sending limit/);
 });
+test('permanent import dismissal survives an account save and stays account scoped',async t=>{
+  const {request,db}=await fixture(t);
+  const response=await request('/state',{method:'PUT',body:{revision:0,data:{...blank(),importDismissed:true}}});assert.equal(response.status,200);
+  const saved=await (await request('/state')).json();assert.equal(saved.data.importDismissed,true);
+  assert.equal(db.tables.account_state[1].data.importDismissed,undefined);
+});

@@ -19,7 +19,7 @@ export function SpiketailMark({title, ...props}) {
 
 export function SpiketailLogo({size = 40, style, ...props}) {
   return <span {...props} style={{display:'inline-flex', alignItems:'center', gap:size * 0.05, ...style}}>
-    <SpiketailMark style={{width:size, height:size, flexShrink:0, color:'var(--accent, #A5D9BD)'}} />
+    <SpiketailMark style={{width:size * 0.9, height:size * 0.9, flexShrink:0, color:'var(--accent, #A5D9BD)'}} />
     <span className="spiketail-wordmark" style={{fontFamily:'"Segoe UI", system-ui, sans-serif', fontWeight:700, fontSize:size * 0.72,
       lineHeight:1, color:'inherit'}}>Spiketail</span>
   </span>;

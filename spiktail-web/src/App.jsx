@@ -1,14 +1,7 @@
 import { SpiketailLogo } from "./SpiketailLogo";
-import { useEffect, useState } from "react";
-
-const COLORS = {
-  Green: "#78bf98",
-  Blue: "#79a9e8",
-  Purple: "#b29add",
-  Orange: "#e4a16c",
-  Pink: "#df94b6",
-  Red: "#df8282",
-};
+import { useEffect, useRef, useState } from "react";
+import { DatePicker } from './DatePicker';
+import { EVENT_COLORS, THEME_EVENT_COLOR, eventColor, defaultEventTime, eventSegment, nextDate } from '../shared/calendar';
 
 function key(date) {
   return [
@@ -90,7 +83,7 @@ h2 { font-size: 18px; font-weight: 500; margin: 0; }
   border-radius: 12px; padding: 20px; margin-bottom: 18px;
 }
 aside { width: 280px; flex-shrink: 0; }
-.week { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); }
+.week { display: grid; grid-template-columns: repeat(7, minmax(125px,1fr)); overflow-x:auto; }
 .day-card {
   border: 1px solid var(--border); background: var(--card);
   min-height: 300px; padding: 10px; min-width: 0;
@@ -180,12 +173,14 @@ html, body, #root {
 .day-top {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: 4px;
   margin: 8px 0 14px;
 }
 .day-top .date-button { margin: 0; }
+.day-top .new-event { margin-left: auto; }
 .new-event {
+  white-space: nowrap;
   font-size: 11px;
   padding: 6px;
   color: var(--accent);
@@ -243,8 +238,9 @@ html, body, #root {
 }
 @media (max-width: 550px) {
   .app { padding: 12px; }
-  .month .day-top { gap: 5px; }
-  .month .new-event { padding: 3px; font-size: 9px; }
+  .month .day-top { gap: 2px; flex-wrap:wrap; }
+  .month .date-button { padding:3px 4px; font-size:12px; }
+  .month .new-event { padding: 2px 1px; font-size: 9px; }
 }
 `;
 
@@ -259,6 +255,9 @@ export default function App({ data, setData, profile }) {
   const [today, setToday] = useState(key(new Date()));
   const [dialog, setDialog] = useState(null);
   const [error, setError] = useState("");
+  const timeline=useRef(null);
+
+  useEffect(()=>{if(view==='day' && timeline.current)timeline.current.scrollTop=7*60;},[view,date]);
 
 
 
@@ -301,25 +300,28 @@ export default function App({ data, setData, profile }) {
 
   function open(type, extra = {}) {
     setError("");
+    const times=defaultEventTime();
+    const initialDate=extra.date || date;
     setDialog({
       type,
       title: "",
-      date,
-      start: "09:00",
-      end: "10:00",
+      start: times.start,
+      end: times.end,
+      endNextDay:extra.id ? Boolean(extra.endNextDay) : times.endNextDay,
       description: "",
-      color: "Green",
+      color: THEME_EVENT_COLOR[data.theme] || 'Green',
       repeat: "none",
       global: false,
       ...extra,
+      date:type==='event' && !extra.id && !extra.start ? nextDate(initialDate,times.dateOffset) : initialDate,
     });
   }
 
   function save(event) {
     event.preventDefault();
     if (!dialog.title.trim()) return;
-    if (dialog.type === "event" && dialog.end <= dialog.start) {
-      setError("End time must be after start time.");
+    if (dialog.type === "event" && (dialog.endNextDay ? dialog.end>dialog.start : dialog.end<=dialog.start)) {
+      setError("Choose a positive duration of up to 24 hours. Select ‘Ends next day’ for an overnight event.");
       return;
     }
     if (dialog.type === "task" && !dialog.global && dialog.date < today) {
@@ -398,12 +400,12 @@ export default function App({ data, setData, profile }) {
       <button
         key={event.id}
         className={`event ${view === "day" ? "timed" : ""}`}
-        style={{ "--event": COLORS[event.color], ...style }}
+        style={{ "--event": eventColor(event.color), ...style }}
         onClick={() => open("event", event)}
       >
         <strong>{event.title}</strong>
         {view !== "month" && (
-          <small>{formatTime(event.start)} – {formatTime(event.end)}</small>
+          <small>{formatTime(event.start)} – {formatTime(event.end)}{event.endNextDay ? ' (next day)':''}</small>
         )}
       </button>
     );
@@ -431,6 +433,7 @@ export default function App({ data, setData, profile }) {
       <label>
         {label}
         <select
+          aria-label={label}
           required
           value={value}
           onChange={(event) => change(field, event.target.value)}
@@ -442,8 +445,6 @@ export default function App({ data, setData, profile }) {
       </label>
     );
   }
-
-  const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
   return (
     <div
@@ -464,9 +465,6 @@ export default function App({ data, setData, profile }) {
           <p className="subtitle">Calm the daily buzz.</p>
         </div>
         <div className="row">
-          <button onClick={() => setGlobalOpen(!globalOpen)}>
-            {globalOpen ? "Hide" : "Show"} global tasks
-          </button>
           <button className="primary" onClick={() => open("event")}>＋ Create event</button>{profile}
         </div>
       </header>
@@ -505,7 +503,7 @@ export default function App({ data, setData, profile }) {
                 onClick={() => setDate(key(move(selected, 7)))}
               >Next week</button>
             )}
-            <input aria-label="Choose date" type="date" value={date} onChange={(e) => setDate(e.target.value || today)} />
+            <DatePicker value={date} onChange={setDate}/>
           </div>
         </div>
         <div className="row">
@@ -533,7 +531,7 @@ export default function App({ data, setData, profile }) {
             <section className="panel">
               <h2>{selected.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</h2>
               <p className="muted">Click a time to add an event. Click an event to edit it.</p>
-              <div className="timeline">
+              <div className="timeline" ref={timeline}>
                 <div className="timeline-inner">
                   {Array.from({ length: 24 }, (_, hour) => (
                     <div className="hour" key={hour} style={{ top: hour * 60 }}>
@@ -542,19 +540,21 @@ export default function App({ data, setData, profile }) {
                         aria-label={`Add event at ${hour}:00`}
                         onClick={() => open("event", {
                           start: `${String(hour).padStart(2, "0")}:00`,
-                          end: hour === 23 ? "23:45" : `${String(hour + 1).padStart(2, "0")}:00`,
+                          end: `${String((hour + 1)%24).padStart(2, "0")}:00`,
+                          endNextDay: hour===23,
                         })}
                       />
                     </div>
                   ))}
-                  {data.events.filter((event) => event.date === date).map((event, index, list) =>
-                    eventButton(event, {
-                      top: minutes(event.start),
-                      height: Math.max(26, minutes(event.end) - minutes(event.start)),
+                  {data.events.filter((event) => eventSegment(event,date)).map((event, index, list) => {
+                    const segment=eventSegment(event,date);
+                    return eventButton(event, {
+                      top: segment.start,
+                      height: Math.max(26, segment.end - segment.start),
                       left: `${index * 100 / list.length}%`,
                       width: `${100 / list.length}%`,
-                    })
-                  )}
+                    });
+                  })}
                 </div>
               </div>
             </section>
@@ -579,11 +579,11 @@ export default function App({ data, setData, profile }) {
                         className="new-event"
                         aria-label={`Add event on ${dayKey}`}
                         onClick={() => open("event", { date: dayKey })}
-                      >＋ Event</button>
+                      ><span aria-hidden="true">＋</span><span className="event-label"> Event</span></button>
                     </div>
                     {data.events
-                      .filter((event) => event.date === dayKey)
-                      .sort((a, b) => a.start.localeCompare(b.start))
+                      .filter((event) => eventSegment(event,dayKey))
+                      .sort((a, b) => eventSegment(a,dayKey).start-eventSegment(b,dayKey).start)
                       .map((event) => eventButton(event))}
                     {view === "week" && (
                       <>
@@ -626,10 +626,9 @@ export default function App({ data, setData, profile }) {
           </aside>
         )}
 
-        {globalOpen && (
           <aside className="global-sidebar">
-            <section className="panel">
-              <h2>Global tasks</h2>
+            <details className="panel global-disclosure" open={globalOpen} onToggle={e=>setGlobalOpen(e.currentTarget.open)}>
+              <summary aria-label={globalOpen?'Collapse global tasks':'Expand global tasks'}><h2>Global tasks</h2><span aria-hidden="true" className="disclosure-chevron">⌄</span></summary>
               <p className="muted">
                 No dates. No rush. Completed tasks clear after 24 hours.
               </p>
@@ -640,9 +639,8 @@ export default function App({ data, setData, profile }) {
               >
                 ＋ Add global task
               </button>
-            </section>
+            </details>
           </aside>
-        )}
       </div>
 
       <footer>Private account sync · Device local time · No calendar integrations</footer>
@@ -659,10 +657,10 @@ export default function App({ data, setData, profile }) {
               <input autoFocus required maxLength={200} value={dialog.title} onChange={(e) => change("title", e.target.value)} />
             </label>
             {!dialog.global && (
-              <label>
-                Date
-                <input required type="date" value={dialog.date} onChange={(e) => change("date", e.target.value)} />
-              </label>
+              <div className="date-field">
+                <span>Date</span>
+                <DatePicker label="Event or task date" value={dialog.date} onChange={value=>change('date',value)}/>
+              </div>
             )}
             {dialog.type === "event" ? (
               <>
@@ -670,6 +668,7 @@ export default function App({ data, setData, profile }) {
                   {timeField("Starts", "start")}
                   {timeField("Ends", "end")}
                 </div>
+                <label className="inline-check"><input type="checkbox" checked={Boolean(dialog.endNextDay)} onChange={e=>change('endNextDay',e.target.checked)}/>Ends next day</label>
                 <label>
                   Description
                   <textarea value={dialog.description} onChange={(e) => change("description", e.target.value)} />
@@ -682,14 +681,15 @@ export default function App({ data, setData, profile }) {
                   <div className="color-control">
                     <span
                       className="color-swatch"
-                      style={{ background: COLORS[dialog.color] }}
+                      style={{ background: eventColor(dialog.color) }}
                       aria-hidden="true"
                     />
                     <select
+                      aria-label="Color"
                       value={dialog.color}
                       onChange={(e) => change("color", e.target.value)}
                     >
-                      {Object.keys(COLORS).map((color) => (
+                      {(Object.hasOwn(EVENT_COLORS,dialog.color) ? Object.keys(EVENT_COLORS) : [...Object.keys(EVENT_COLORS),dialog.color]).map((color) => (
                         <option key={color}>{color}</option>
                       ))}
                     </select>
