@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="518" viewBox="0 0 1280 518" role="img" aria-labelledby="title desc"><title id="title">Nine Spiketail theme palettes</title><desc id="desc">Spiketail, Fire, Earth, Forest, Air, Metal, Ice, Water, and Thunder. Illustrative cards use the app's actual background, text, and accent colors.</desc><rect width="1280" height="518" rx="20" fill="#131314"/><g font-family="Segoe UI,Arial,sans-serif"><g transform="translate(20 20)"><rect width="400" height="146" rx="14" fill="#131314" stroke="#71887a"/>
+  <circle cx="27" cy="29" r="6" fill="#a5d9bd"/><text x="45" y="36" font-size="21" font-weight="600" fill="#e5ece7">Spiketail</text>
+  <rect x="20" y="57" width="360" height="68" rx="8" fill="#1a211c"/>
+  <rect x="32" y="69" width="5" height="44" rx="2" fill="#a5d9bd"/><rect x="50" y="75" width="136" height="6" rx="3" fill="#e5ece7"/><rect x="50" y="92" width="92" height="5" rx="2" fill="#b0c3b7"/>
+  <rect x="270" y="76" width="94" height="30" rx="7" fill="#a5d9bd"/><path d="M313 86v10m-5-5h10" stroke="#183323" stroke-width="2"/></g><g transform="translate(440 20)"><rect width="400" height="146" rx="14" fill="#100909" stroke="#b47e6b"/>
+  <circle cx="27" cy="29" r="6" fill="#ff6859"/><text x="45" y="36" font-size="21" font-weight="600" fill="#fff0e5">Fire</text>
+  <rect x="20" y="57" width="360" height="68" rx="8" fill="#251012"/>
+  <rect x="32" y="69" width="5" height="44" rx="2" fill="#ff6859"/><rect x="50" y="75" width="136" height="6" rx="3" fill="#fff0e5"/><rect x="50" y="92" width="92" height="5" rx="2" fill="#e6b5a2"/>
+  <rect x="270" y="76" width="94" height="30" rx="7" fill="#ff6859"/><path d="M313 86v10m-5-5h10" stroke="#240506" stroke-width="2"/></g><g transform="translate(860 20)"><rect width="400" height="146" rx="14" fill="#181614" stroke="#a08b72"/>
+  <circle cx="27" cy="29" r="6" fill="#e0bb90"/><text x="45" y="36" font-size="21" font-weight="600" fill="#f2eadf">Earth</text>
+  <rect x="20" y="57" width="360" height="68" rx="8" fill="#2a241f"/>
+  <rect x="32" y="69" width="5" height="44" rx="2" fill="#e0bb90"/><rect x="50" y="75" width="136" height="6" rx="3" fill="#f2eadf"/><rect x="50" y="92" width="92" height="5" rx="2" fill="#d2c0aa"/>
+  <rect x="270" y="76" width="94" height="30" rx="7" fill="#e0bb90"/><path d="M313 86v10m-5-5h10" stroke="#312010" stroke-width="2"/></g><g transform="translate(20 186)"><rect width="400" height="146" rx="14" fill="#08130b" stroke="#809b6b"/>
+  <circle cx="27" cy="29" r="6" fill="#c0ee63"/><text x="45" y="36" font-size="21" font-weight="600" fill="#e8f5dc">Forest</text>
+  <rect x="20" y="57" width="360" height="68" rx="8" fill="#102416"/>
+  <rect x="32" y="69" width="5" height="44" rx="2" fill="#c0ee63"/><rect x="50" y="75" width="136" height="6" rx="3" fill="#e8f5dc"/><rect x="50" y="92" width="92" height="5" rx="2" fill="#b2cba2"/>
+  <rect x="270" y="76" width="94" height="30" rx="7" fill="#c0ee63"/><path d="M313 86v10m-5-5h10" stroke="#192805" stroke-width="2"/></g><g transform="translate(440 186)"><rect width="400" height="146" rx="14" fill="#25232e" stroke="#a39aaf"/>
+  <circle cx="27" cy="29" r="6" fill="#e1c7ff"/><text x="45" y="36" font-size="21" font-weight="600" fill="#f4efff">Air</text>
+  <rect x="20" y="57" width="360" height="68" rx="8" fill="#302e3c"/>
+  <rect x="32" y="69" width="5" height="44" rx="2" fill="#e1c7ff"/><rect x="50" y="75" width="136" height="6" rx="3" fill="#f4efff"/><rect x="50" y="92" width="92" height="5" rx="2" fill="#d0c8df"/>
+  <rect x="270" y="76" width="94" height="30" rx="7" fill="#e1c7ff"/><path d="M313 86v10m-5-5h10" stroke="#30203e" stroke-width="2"/></g><g transform="translate(860 186)"><rect width="400" height="146" rx="14" fill="#080e19" stroke="#8998ad"/>
+  <circle cx="27" cy="29" r="6" fill="#d5dce5"/><text x="45" y="36" font-size="21" font-weight="600" fill="#edf0f5">Metal</text>
+  <rect x="20" y="57" width="360" height="68" rx="8" fill="#121c2b"/>
+  <rect x="32" y="69" width="5" height="44" rx="2" fill="#d5dce5"/><rect x="50" y="75" width="136" height="6" rx="3" fill="#edf0f5"/><rect x="50" y="92" width="92" height="5" rx="2" fill="#bfc8d6"/>
+  <rect x="270" y="76" width="94" height="30" rx="7" fill="#d5dce5"/><path d="M313 86v10m-5-5h10" stroke="#162033" stroke-width="2"/></g><g transform="translate(20 352)"><rect width="400" height="146" rx="14" fill="#10272b" stroke="#82b5b9"/>
+  <circle cx="27" cy="29" r="6" fill="#9df4f0"/><text x="45" y="36" font-size="21" font-weight="600" fill="#edffff">Ice</text>
+  <rect x="20" y="57" width="360" height="68" rx="8" fill="#193439"/>
+  <rect x="32" y="69" width="5" height="44" rx="2" fill="#9df4f0"/><rect x="50" y="75" width="136" height="6" rx="3" fill="#edffff"/><rect x="50" y="92" width="92" height="5" rx="2" fill="#bddde0"/>
+  <rect x="270" y="76" width="94" height="30" rx="7" fill="#9df4f0"/><path d="M313 86v10m-5-5h10" stroke="#0b3032" stroke-width="2"/></g><g transform="translate(440 352)"><rect width="400" height="146" rx="14" fill="#0e151d" stroke="#7698b9"/>
+  <circle cx="27" cy="29" r="6" fill="#a3ccff"/><text x="45" y="36" font-size="21" font-weight="600" fill="#e6eff9">Water</text>
+  <rect x="20" y="57" width="360" height="68" rx="8" fill="#162331"/>
+  <rect x="32" y="69" width="5" height="44" rx="2" fill="#a3ccff"/><rect x="50" y="75" width="136" height="6" rx="3" fill="#e6eff9"/><rect x="50" y="92" width="92" height="5" rx="2" fill="#b1c8df"/>
+  <rect x="270" y="76" width="94" height="30" rx="7" fill="#a3ccff"/><path d="M313 86v10m-5-5h10" stroke="#102a49" stroke-width="2"/></g><g transform="translate(860 352)"><rect width="400" height="146" rx="14" fill="#100d18" stroke="#9584af"/>
+  <circle cx="27" cy="29" r="6" fill="#f2db79"/><text x="45" y="36" font-size="21" font-weight="600" fill="#f4effc">Thunder</text>
+  <rect x="20" y="57" width="360" height="68" rx="8" fill="#1b1627"/>
+  <rect x="32" y="69" width="5" height="44" rx="2" fill="#f2db79"/><rect x="50" y="75" width="136" height="6" rx="3" fill="#f4effc"/><rect x="50" y="92" width="92" height="5" rx="2" fill="#c8bbde"/>
+  <rect x="270" y="76" width="94" height="30" rx="7" fill="#f2db79"/><path d="M313 86v10m-5-5h10" stroke="#2b2310" stroke-width="2"/></g></g></svg>
