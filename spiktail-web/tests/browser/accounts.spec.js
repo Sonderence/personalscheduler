@@ -250,10 +250,23 @@ test.describe('calendar refinements',()=>{
     await expect(page.locator('.global-disclosure summary')).toHaveAttribute('aria-label','Expand global tasks');
     await page.locator('.global-disclosure summary').click();await expect(page.getByText('Imported task',{exact:true})).toBeVisible();
     await expect(page.locator('header').getByText('Hide global tasks',{exact:true})).toHaveCount(0);
-    const card=page.locator('.week .day-card').first();
-    const button=await card.locator('.new-event').boundingBox(),date=await card.locator('.date-button').boundingBox(),bounds=await card.boundingBox();
-    expect(Math.abs(date.x-bounds.x-(bounds.x+bounds.width-button.x-button.width))).toBeLessThan(1);
-    expect(Math.abs(date.y+date.height/2-button.y-button.height/2)).toBeLessThan(1);
+    // Linux CI lacks Segoe UI. Exercise fallback metrics at narrow week-column widths.
+    for(const fallback of [false,true]){
+      const style=fallback ? await page.addStyleTag({content:'.day-top {font-family:Arial,sans-serif;}'}):null;
+      for(const width of [1280,1100]){
+        await page.setViewportSize({width,height:900});
+        for(const card of await page.locator('.week .day-card').all()){
+          // Read all rectangles in one frame so a sync-status update cannot move
+          // the page between separate measurements.
+          const {button,date,bounds}=await card.evaluate(el=>({button:el.querySelector('.new-event').getBoundingClientRect().toJSON(),date:el.querySelector('.date-button').getBoundingClientRect().toJSON(),bounds:el.getBoundingClientRect().toJSON()}));
+          expect(Math.abs(date.x-bounds.x-(bounds.x+bounds.width-button.x-button.width))).toBeLessThan(1);
+          expect(Math.abs(date.y+date.height/2-button.y-button.height/2)).toBeLessThan(1);
+          expect(button.x).toBeGreaterThanOrEqual(date.x+date.width);
+        }
+      }
+      if(style)await style.evaluate(el=>el.remove());
+    }
+    await page.setViewportSize({width:1280,height:720});
     await page.getByRole('button',{name:'Day',exact:true}).click();
     await expect.poll(()=>page.locator('.timeline').evaluate(el=>el.scrollTop)).toBe(420);
     await page.getByRole('button',{name:'Week',exact:true}).click();await page.getByRole('button',{name:'Day',exact:true}).click();

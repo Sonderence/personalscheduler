@@ -183,7 +183,7 @@ html, body, #root {
   margin: 8px 0 14px;
 }
 .day-top .date-button { margin: 0; }
-.day-top .new-event { margin-left: auto; }
+.day-top .new-event { margin-left: auto; padding-inline: 2px; }
 .new-event {
   white-space: nowrap;
   font-size: 11px;

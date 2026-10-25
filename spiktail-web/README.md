@@ -1,11 +1,15 @@
-# Spiketail
+# Spiketail application
 
-React/Vite calendar and tasks with private Supabase account sync. The October 24 ZIP is the source baseline.
+Calm the daily buzz. Your calendar and tasks, across your devices.
 
-See [SETUP.md](SETUP.md) for database migrations, server configuration, email templates, deployment, security behavior, and tests.
+**[Product overview and screenshots](../README.md)** · **[Open Spiketail](https://spiketailtasks.com)**
 
-Requires Node 22+ and a same-origin Node backend. Keep all server keys outside frontend code.
+The live app is in private beta. An approved email address is required to sign up or sign in.
 
-Public policy pages and account deletion: see [policy review notes](docs/POLICY_REVIEW.md) before public launch.
+| Documentation | Purpose |
+| --- | --- |
+| [Setup and deployment](SETUP.md) | Database migrations, environment configuration, email templates, development, deployment, and tests. |
+| [Private beta](docs/PRIVATE_BETA.md) | Approved emails, revoking access, and opening registration later. |
+| [Policy review](docs/POLICY_REVIEW.md) | Privacy and terms review before public launch. |
 
-Private beta: apply the new access migration and approve your own email before restarting. See [approved-email setup](docs/PRIVATE_BETA.md).
+Requires Node 22+ and a same-origin Node backend. Keep server secrets outside frontend code and version control. The October 24 source ZIP is the original application baseline.
