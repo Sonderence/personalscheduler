@@ -92,6 +92,22 @@ Each theme supplies a named event-color default; older saved colors remain suppo
 The confirmed “Don’t Import” choice saves `importDismissed` on the account, preserving browser data.
 These JSON fields require the updated Node server but no additional database migration.
 
+Event repetition uses Google Calendar-style presets (daily, weekly, monthly by weekday, annually,
+and weekdays) plus custom intervals of 1–99 days/weeks/months/years. Weekly rules support multiple
+weekdays; monthly rules support a date or an nth/last weekday. Endings are Never, an inclusive date,
+or 1–730 scheduled occurrences. Nonexistent dates such as February 30 are skipped, and local wall-clock
+times stay unchanged through daylight-saving changes, consistent with the app's device-local time model.
+Never-ending rules expand only the visible window instead of storing an unbounded list.
+
+Editing/deleting a repeated event asks whether to affect this event, this and following events, or
+all events. Single occurrences use exceptions keyed to their original scheduled date, including
+reschedules into other calendar windows. Following-event changes split the series and preserve the
+remaining occurrence count. Changing the series date or repeat schedule clears affected individual
+overrides/cancellations, with a warning in the scope prompt; changing other fields preserves unrelated
+overrides. Repeat-rule changes apply to following/all events, rather than one occurrence. Recurrence
+and exceptions are validated server-side and synchronize with the account. Restart the Node server
+after updating; no additional SQL migration is needed. This adds repeat settings, not Google account integration.
+
 ```sh
 npm test
 npm run lint

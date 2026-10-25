@@ -217,3 +217,43 @@ test.describe('calendar refinements',()=>{
     await page.getByLabel('Title',{exact:true}).fill('Overnight test');await page.getByRole('button',{name:'Save',exact:true}).click();await expect.poll(()=>api.writes.at(-1)?.data.events.length).toBe(1);expect(api.writes.at(-1).data.events[0].endNextDay).toBe(true);await expect(page.getByRole('button',{name:/Overnight test/})).toHaveCount(2);
   });
 });
+
+test.describe('repeating events',()=>{
+  test.use({timezoneId:'America/Chicago'});
+  async function start(page,title){
+    await page.clock.setFixedTime(new Date('2026-10-26T15:01:00-05:00'));
+    const api=await backend(page);await page.goto('/');await page.getByRole('button',{name:'＋ Create event',exact:true}).click();await page.getByLabel('Title',{exact:true}).fill(title);
+    await page.getByRole('button',{name:'Event or task date',exact:true}).click();await page.getByLabel('Enter date (YYYY-MM-DD)',{exact:true}).fill('2026-10-26');await page.getByRole('button',{name:'Go',exact:true}).click();
+    return api;
+  }
+  test('daily count, one-occurrence edit, reload, and cancellation retain the rest of the series',async({page})=>{
+    const api=await start(page,'Daily planning');await page.getByLabel('Event repeat').selectOption('daily');await page.getByLabel('Event repeat').selectOption('custom');await expect(page.getByLabel('Repeat unit')).toHaveValue('daily');
+    await page.getByRole('radio',{name:'After a number of occurrences'}).check();await page.getByLabel('Occurrence count').fill('3');await page.getByRole('button',{name:'Save',exact:true}).click();
+    await expect(page.getByRole('button',{name:/Daily planning/})).toHaveCount(3);await expect.poll(()=>api.writes.at(-1)?.data.events[0]?.recurrence.count).toBe(3);
+    await page.locator('.event[data-occurrence-date="2026-10-27"]').click();await page.getByLabel('Title',{exact:true}).fill('Only Tuesday');
+    await page.getByRole('button',{name:'Event or task date',exact:true}).click();await page.getByLabel('Enter date (YYYY-MM-DD)',{exact:true}).fill('2026-10-30');await page.getByRole('button',{name:'Go',exact:true}).click();
+    await page.getByRole('button',{name:'Save',exact:true}).click();
+    const scope=page.getByRole('dialog',{name:'Edit repeating event',exact:true});await expect(scope.getByRole('radio',{name:'This event',exact:true})).toBeChecked();await scope.getByRole('button',{name:'Save',exact:true}).click();
+    await expect(page.getByRole('button',{name:/Only Tuesday/})).toHaveCount(1);await expect(page.getByRole('button',{name:/Daily planning/})).toHaveCount(2);
+    await expect.poll(()=>api.writes.at(-1)?.data.events[0]?.exceptions?.['2026-10-27']?.title).toBe('Only Tuesday');await page.reload();await expect(page.getByRole('button',{name:/Only Tuesday/})).toHaveCount(1);
+    expect(api.writes.at(-1).data.events[0].exceptions['2026-10-27'].date).toBe('2026-10-30');
+    await page.getByRole('button',{name:/Only Tuesday/}).click();await page.getByRole('button',{name:'Delete',exact:true}).click();await page.getByRole('dialog',{name:'Delete repeating event'}).getByRole('button',{name:'Delete',exact:true}).click();
+    await expect.poll(()=>api.writes.at(-1)?.data.events[0]?.exceptions?.['2026-10-27']).toBe(null);await expect(page.getByRole('button',{name:/Daily planning/})).toHaveCount(2);await expect(page.getByRole('button',{name:/Only Tuesday/})).toHaveCount(0);
+    await page.locator('.event[data-occurrence-date="2026-10-28"]').click();await page.getByLabel('Title',{exact:true}).fill('Following planning');await page.getByRole('button',{name:'Save',exact:true}).click();await scope.getByRole('radio',{name:'This and following events'}).check();await scope.getByRole('button',{name:'Save',exact:true}).click();
+    await expect.poll(()=>api.writes.at(-1)?.data.events.length).toBe(2);await expect(page.getByRole('button',{name:/Following planning/})).toHaveCount(1);await expect(page.getByRole('button',{name:/Daily planning/})).toHaveCount(1);
+  });
+  test('custom weekly days, all-events edit and all-events deletion work across weeks',async({page},testInfo)=>{
+    const api=await start(page,'Weekly rhythm');await page.getByLabel('Event repeat').selectOption('custom');await page.getByRole('button',{name:'Repeat on Wednesday',exact:true}).click();await page.getByRole('button',{name:'Repeat on Friday',exact:true}).click();
+    await page.getByRole('radio',{name:'After a number of occurrences'}).check();await page.getByLabel('Occurrence count').fill('5');await page.screenshot({path:testInfo.outputPath('custom-recurrence.png'),fullPage:true});await page.getByRole('button',{name:'Save',exact:true}).click();
+    await expect(page.getByRole('button',{name:/Weekly rhythm/})).toHaveCount(3);await expect.poll(()=>api.writes.length).toBeGreaterThan(0);
+    await page.getByRole('button',{name:'Next week',exact:true}).click();await expect(page.getByRole('button',{name:/Weekly rhythm/})).toHaveCount(2);await page.locator('.event[data-occurrence-date="2026-11-02"]').click();await page.getByLabel('Title',{exact:true}).fill('Updated rhythm');await page.getByRole('button',{name:'Save',exact:true}).click();
+    const scope=page.getByRole('dialog',{name:'Edit repeating event'});await scope.getByRole('radio',{name:'All events',exact:true}).check();await scope.getByRole('button',{name:'Save',exact:true}).click();await page.getByRole('button',{name:'Past week',exact:true}).click();await expect(page.getByRole('button',{name:/Updated rhythm/})).toHaveCount(3);
+    await page.locator('.event[data-occurrence-date="2026-10-26"]').click();await page.getByRole('button',{name:'Delete',exact:true}).click();const deletion=page.getByRole('dialog',{name:'Delete repeating event'});await deletion.getByRole('radio',{name:'All events',exact:true}).check();await deletion.getByRole('button',{name:'Delete',exact:true}).click();await expect.poll(()=>api.writes.at(-1)?.data.events.length).toBe(0);await expect(page.getByRole('button',{name:/Updated rhythm/})).toHaveCount(0);
+  });
+  test('custom monthly pattern and inclusive end date persist, and repeat changes require series scope',async({page})=>{
+    const api=await start(page,'Monthly review');await page.getByLabel('Event repeat').selectOption('custom');await page.getByLabel('Repeat unit').selectOption('monthly');await page.getByLabel('Monthly repeat pattern').selectOption('-1');await page.getByRole('radio',{name:'On a date',exact:true}).check();
+    await page.getByRole('button',{name:'Repeat end date',exact:true}).click();await page.getByLabel('Enter date (YYYY-MM-DD)',{exact:true}).fill('2027-02-28');await page.getByRole('button',{name:'Go',exact:true}).click();await page.getByRole('button',{name:'Save',exact:true}).click();
+    await expect.poll(()=>api.writes.at(-1)?.data.events[0]?.recurrence.until).toBe('2027-02-28');expect(api.writes.at(-1).data.events[0].recurrence.ordinal).toBe(-1);
+    await page.getByRole('button',{name:/Monthly review/}).click();await page.getByLabel('Repeat interval').fill('2');await page.getByRole('button',{name:'Save',exact:true}).click();const scope=page.getByRole('dialog',{name:'Edit repeating event'});await expect(scope.getByRole('radio',{name:'This event',exact:true})).toBeDisabled();await expect(scope).toContainText('clears individual changes');await scope.getByRole('button',{name:'Cancel',exact:true}).click();await expect(page.getByRole('dialog',{name:'Edit event',exact:true})).toBeVisible();
+  });
+});

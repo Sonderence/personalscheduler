@@ -1,4 +1,5 @@
 import { EVENT_COLORS, LEGACY_EVENT_COLORS } from './calendar.js';
+import { occurrenceDates, occurrenceExists, firstOccurrence } from './recurrence.js';
 export const THEMES = ['Spiketail', 'Fire', 'Earth', 'Forest', 'Air', 'Metal', 'Ice', 'Water', 'Thunder'];
 export const normalizeTheme = theme => theme === 'Grass' ? 'Spiketail' : theme;
 export const IDLE_MS = 36 * 60 * 60 * 1000;
@@ -32,6 +33,42 @@ export function signup(body) {
 }
 const dateValid = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0,10) === v;
 const timeValid = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+function validateEventDetails(item){
+  requireValue(item && text(item.title,1,200) && text(item.description,0,10000) && dateValid(item.date),'Invalid event details.');
+  requireValue((item.endNextDay===undefined || typeof item.endNextDay==='boolean') && timeValid(item.start) && timeValid(item.end) && (item.endNextDay ? item.end<=item.start : item.end>item.start) && Object.hasOwn({...EVENT_COLORS,...LEGACY_EVENT_COLORS},item.color),'Invalid event time or color.');
+}
+function validateRecurrence(item){
+  const r=item.recurrence;
+  requireValue(r===undefined || r===null || typeof r==='object' && !Array.isArray(r),'Invalid recurrence.');
+  if(r){
+    requireValue(['daily','weekly','monthly','yearly'].includes(r.frequency) && Number.isInteger(r.interval) && r.interval>=1 && r.interval<=99,'Repeat every must be between 1 and 99.');
+    if(r.preset!==undefined)requireValue(['daily','weekly','monthly','yearly','weekdays','custom'].includes(r.preset),'Invalid repeat option.');
+    if(r.frequency==='weekly')requireValue(Array.isArray(r.weekdays) && r.weekdays.length>=1 && r.weekdays.length<=7 && new Set(r.weekdays).size===r.weekdays.length && r.weekdays.every(d=>Number.isInteger(d)&&d>=0&&d<=6),'Choose at least one weekday.');
+    if(r.frequency==='monthly'){
+      requireValue(['date','weekday'].includes(r.monthMode),'Invalid monthly repeat.');
+      if(r.monthMode==='weekday')requireValue(Number.isInteger(r.weekday)&&r.weekday>=0&&r.weekday<=6 && [-1,1,2,3,4,5].includes(r.ordinal),'Invalid monthly weekday.');
+    }
+    if(r.frequency==='yearly' || r.frequency==='monthly'&&r.monthMode==='date')requireValue(Number.isInteger(r.monthDay)&&r.monthDay>=1&&r.monthDay<=31,'Invalid repeat day.');
+    if(r.frequency==='yearly')requireValue(Number.isInteger(r.month)&&r.month>=1&&r.month<=12 && !(r.monthDay>new Date(Date.UTC(2000,r.month,0)).getUTCDate()),'Invalid yearly repeat date.');
+    requireValue(['never','until','count'].includes(r.end),'Invalid repeat ending.');
+    if(r.end==='until'){
+      requireValue(dateValid(r.until) && r.until>=item.date,'Repeat end date must be on or after the start date.');
+    }
+    if(r.end==='count')requireValue(Number.isInteger(r.count)&&r.count>=1&&r.count<=730,'Choose between 1 and 730 occurrences.');
+    requireValue(firstOccurrence(item)!==null,'The series must include at least one occurrence.');
+  }
+  if(item.exceptions!==undefined){
+    requireValue(item.exceptions && typeof item.exceptions==='object' && !Array.isArray(item.exceptions) && Object.keys(item.exceptions).length<=730,'Invalid occurrence changes.');
+    const countDates=r?.end==='count'?new Set(occurrenceDates(item,item.date,'9999-12-31')):null;
+    for(const [date,override] of Object.entries(item.exceptions)){
+      requireValue(r && dateValid(date) && (countDates?countDates.has(date):occurrenceExists(item,date)),'Occurrence change is outside this series.');
+      if(override!==null){
+        validateEventDetails(override);
+        requireValue(Object.keys(override).every(k=>['date','title','start','end','endNextDay','description','color'].includes(k)),'Invalid occurrence change fields.');
+      }
+    }
+  }
+}
 export function validateState(value) {
   requireValue(value && Array.isArray(value.events) && Array.isArray(value.tasks) && Array.isArray(value.history), 'Invalid calendar data.');
   requireValue(THEMES.includes(normalizeTheme(value.theme)), 'Invalid theme.');
@@ -46,7 +83,7 @@ export function validateState(value) {
       requireValue(typeof item.global === 'boolean' && dateValid(item.date), 'Invalid item date.');
       requireValue(['none','daily','weekly'].includes(item.repeat), 'Invalid repeat rule.');
       requireValue(text(item.description, 0, 10000), 'Invalid description.');
-      if (kind === 'event') requireValue(!item.global && item.repeat === 'none' && (item.endNextDay===undefined || typeof item.endNextDay==='boolean') && timeValid(item.start) && timeValid(item.end) && (item.endNextDay ? item.end<=item.start : item.end>item.start) && Object.hasOwn({...EVENT_COLORS,...LEGACY_EVENT_COLORS},item.color), 'Invalid event time or color.');
+      if (kind === 'event') {requireValue(!item.global && item.repeat==='none','Invalid event type.');validateEventDetails(item);validateRecurrence(item);}
       if (item.done !== undefined) requireValue(item.done && typeof item.done === 'object' && !Array.isArray(item.done) && Object.keys(item.done).length <= 20000 && Object.entries(item.done).every(([k,v]) => dateValid(k) && typeof v === 'boolean'), 'Invalid completion dates.');
       if (item.completedAt != null) requireValue(Number.isSafeInteger(item.completedAt) && item.completedAt > 0, 'Invalid completion time.');
     }

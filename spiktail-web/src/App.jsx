@@ -1,7 +1,10 @@
 import { SpiketailLogo } from "./SpiketailLogo";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DatePicker } from './DatePicker';
 import { EVENT_COLORS, THEME_EVENT_COLOR, eventColor, defaultEventTime, eventSegment, nextDate } from '../shared/calendar';
+import { expandEvents, eventDetails, changeSeries, makeRecurrence, recurrenceEqual } from '../shared/recurrence';
+import { validateState } from '../shared/validation';
+import { RecurrenceSettings } from './RecurrenceSettings';
 
 function key(date) {
   return [
@@ -255,6 +258,7 @@ export default function App({ data, setData, profile }) {
   const [today, setToday] = useState(key(new Date()));
   const [dialog, setDialog] = useState(null);
   const [error, setError] = useState("");
+  const [seriesAction,setSeriesAction]=useState(null);
   const timeline=useRef(null);
 
   useEffect(()=>{if(view==='day' && timeline.current)timeline.current.scrollTop=7*60;},[view,date]);
@@ -297,6 +301,8 @@ export default function App({ data, setData, profile }) {
       : view === "week"
         ? Array.from({ length: 7 }, (_, i) => move(weekStart, i))
         : [selected];
+  const rangeStart=key(dates[0]),rangeEnd=key(dates.at(-1));
+  const visibleEvents=useMemo(()=>expandEvents(data.events,rangeStart,rangeEnd),[data.events,rangeStart,rangeEnd]);
 
   function open(type, extra = {}) {
     setError("");
@@ -314,6 +320,7 @@ export default function App({ data, setData, profile }) {
       global: false,
       ...extra,
       date:type==='event' && !extra.id && !extra.start ? nextDate(initialDate,times.dateOffset) : initialDate,
+      original:extra.seriesId?eventDetails(extra):undefined,
     });
   }
 
@@ -334,6 +341,15 @@ export default function App({ data, setData, profile }) {
       title: dialog.title.trim(),
       id: dialog.id || crypto.randomUUID(),
     };
+    if(dialog.type==='event'){
+      const clean={id:dialog.seriesId || item.id,type:'event',global:false,repeat:'none',...eventDetails(item),recurrence:dialog.recurrence || null,exceptions:{}};
+      if(dialog.seriesId){
+        const source=data.events.find(e=>e.id===dialog.seriesId);
+        const changed=!recurrenceEqual(source?.recurrence,clean.recurrence);
+        setSeriesAction({action:'save',seriesId:dialog.seriesId,originalDate:dialog.occurrenceDate,edited:clean,previous:dialog.original,scope:changed?'following':'this',recurrenceChanged:changed});
+      }else commitEvents(dialog.id?data.events.map(e=>e.id===dialog.id?clean:e):[...data.events,clean]);
+      return;
+    }
     setData((old) => ({
       ...old,
       [field]: dialog.id
@@ -342,6 +358,16 @@ export default function App({ data, setData, profile }) {
     }));
     setDialog(null);
   }
+
+  function commitEvents(events){
+    try{validateState({...data,events});setData(old=>({...old,events}));setDialog(null);setSeriesAction(null);setError('');}
+    catch(e){setError(e.message);}
+  }
+  function deleteEvent(){
+    if(dialog.seriesId){setError('');setSeriesAction({action:'delete',seriesId:dialog.seriesId,originalDate:dialog.occurrenceDate,scope:'this'});}
+    else{remove('events',dialog.id);setDialog(null);}
+  }
+  function applySeries(){try{commitEvents(changeSeries(data.events,seriesAction));}catch(e){setError(e.message);}}
 
   function remove(field, id) {
     setData((old) => ({
@@ -399,11 +425,13 @@ export default function App({ data, setData, profile }) {
     return (
       <button
         key={event.id}
+        data-occurrence-date={event.occurrenceDate || event.date}
+        data-series-id={event.seriesId}
         className={`event ${view === "day" ? "timed" : ""}`}
         style={{ "--event": eventColor(event.color), ...style }}
         onClick={() => open("event", event)}
       >
-        <strong>{event.title}</strong>
+        <strong>{event.recurrence && <span aria-label="Repeating event">↻ </span>}{event.title}</strong>
         {view !== "month" && (
           <small>{formatTime(event.start)} – {formatTime(event.end)}{event.endNextDay ? ' (next day)':''}</small>
         )}
@@ -420,7 +448,15 @@ export default function App({ data, setData, profile }) {
   }
 
   function change(field, value) {
-    setDialog((old) => ({ ...old, [field]: value }));
+    setDialog((old) => {
+      if(field==='date' && old.type==='event' && old.recurrence){
+        if(old.seriesId)return {...old,date:value};
+        const r=old.recurrence,base=makeRecurrence(r.preset||'custom',value);
+        const recurrence=r.preset && r.preset!=='custom'?{...base,end:r.end,until:r.until,count:r.count}:{...r,...(r.frequency==='yearly'?{month:base.month,monthDay:base.monthDay}:r.frequency==='monthly'?{monthDay:base.monthDay,weekday:base.weekday,ordinal:r.ordinal===-1?-1:Math.ceil(new Date(`${value}T12:00:00`).getDate()/7)}:{})};
+        return {...old,date:value,recurrence};
+      }
+      return {...old,[field]:value};
+    });
   }
 
   function timeField(label, field) {
@@ -546,7 +582,7 @@ export default function App({ data, setData, profile }) {
                       />
                     </div>
                   ))}
-                  {data.events.filter((event) => eventSegment(event,date)).map((event, index, list) => {
+                  {visibleEvents.filter((event) => eventSegment(event,date)).map((event, index, list) => {
                     const segment=eventSegment(event,date);
                     return eventButton(event, {
                       top: segment.start,
@@ -581,7 +617,7 @@ export default function App({ data, setData, profile }) {
                         onClick={() => open("event", { date: dayKey })}
                       ><span aria-hidden="true">＋</span><span className="event-label"> Event</span></button>
                     </div>
-                    {data.events
+                    {visibleEvents
                       .filter((event) => eventSegment(event,dayKey))
                       .sort((a, b) => eventSegment(a,dayKey).start-eventSegment(b,dayKey).start)
                       .map((event) => eventButton(event))}
@@ -645,7 +681,7 @@ export default function App({ data, setData, profile }) {
 
       <footer>Private account sync · Device local time · No calendar integrations</footer>
 
-      {dialog && (
+      {dialog && !seriesAction && (
         <div className="backdrop">
           <form className="dialog" role="dialog" aria-modal="true" aria-label={`${dialog.id ? "Edit" : "Add"} ${dialog.type}`} onSubmit={save}>
             <div className="heading">
@@ -669,6 +705,7 @@ export default function App({ data, setData, profile }) {
                   {timeField("Ends", "end")}
                 </div>
                 <label className="inline-check"><input type="checkbox" checked={Boolean(dialog.endNextDay)} onChange={e=>change('endNextDay',e.target.checked)}/>Ends next day</label>
+                <RecurrenceSettings date={dialog.date} value={dialog.recurrence} onChange={value=>change('recurrence',value)}/>
                 <label>
                   Description
                   <textarea value={dialog.description} onChange={(e) => change("description", e.target.value)} />
@@ -710,6 +747,7 @@ export default function App({ data, setData, profile }) {
             <div className="row actions">
               {dialog.id && (
                 <button type="button" onClick={() => {
+                  if(dialog.type==='event'){deleteEvent();return;}
                   remove(dialog.type === "event" ? "events" : "tasks", dialog.id);
                   setDialog(null);
                 }}>Delete</button>
@@ -720,6 +758,14 @@ export default function App({ data, setData, profile }) {
           </form>
         </div>
       )}
+      {seriesAction && <div className="backdrop"><section className="dialog" role="dialog" aria-modal="true" aria-label={seriesAction.action==='delete'?'Delete repeating event':'Edit repeating event'}>
+        <div className="heading"><h2>{seriesAction.action==='delete'?'Delete repeating event':'Edit repeating event'}</h2><button aria-label="Close" onClick={()=>setSeriesAction(null)}>×</button></div>
+        <fieldset className="series-scope"><legend>Apply {seriesAction.action==='delete'?'deletion':'changes'} to</legend>{[['this','This event'],['following','This and following events'],['all','All events']].map(([scope,label])=><label className="inline-check" key={scope}><input type="radio" name="series-scope" checked={seriesAction.scope===scope} disabled={scope==='this' && seriesAction.recurrenceChanged} onChange={()=>setSeriesAction(old=>({...old,scope}))}/>{label}</label>)}</fieldset>
+        {seriesAction.recurrenceChanged && <p className="muted">Repeat changes apply to this and following events, or all events.</p>}
+        {seriesAction.action==='save' && seriesAction.scope!=='this' && (seriesAction.recurrenceChanged || seriesAction.edited.date!==seriesAction.previous.date) && <p className="muted">Changing the date or repeat schedule clears individual changes and cancellations for the affected part of the series.</p>}
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="row actions"><button onClick={()=>{setSeriesAction(null);setError('');}}>Cancel</button><button className="primary" onClick={applySeries}>{seriesAction.action==='delete'?'Delete':'Save'}</button></div>
+      </section></div>}
     </div>
   );
 }

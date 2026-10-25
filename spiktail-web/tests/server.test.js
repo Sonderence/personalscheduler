@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp, hash } from '../server/app.js';
 import { IDLE_MS } from '../shared/validation.js';
+import { makeRecurrence, eventDetails } from '../shared/recurrence.js';
 const origin='http://localhost:5173';
 const token='a'.repeat(64);
 const blank=()=>({events:[],tasks:[],history:[],theme:'Spiketail'});
@@ -81,4 +82,12 @@ test('permanent import dismissal survives an account save and stays account scop
   const response=await request('/state',{method:'PUT',body:{revision:0,data:{...blank(),importDismissed:true}}});assert.equal(response.status,200);
   const saved=await (await request('/state')).json();assert.equal(saved.data.importDismissed,true);
   assert.equal(db.tables.account_state[1].data.importDismissed,undefined);
+});
+test('recurrence and exceptions synchronize privately and malformed repeat rules cannot persist',async t=>{
+  const {request,db}=await fixture(t);
+  const event={id:'series',type:'event',title:'Meeting',date:'2026-10-26',start:'09:00',end:'10:00',global:false,repeat:'none',description:'',color:'Green',recurrence:makeRecurrence('daily','2026-10-26'),exceptions:{}};
+  event.exceptions['2026-10-27']={...eventDetails(event),date:'2026-10-28',title:'Moved'};
+  assert.equal((await request('/state',{method:'PUT',body:{revision:0,data:{...blank(),events:[event]}}})).status,200);
+  const saved=await (await request('/state')).json();assert.equal(saved.data.events[0].exceptions['2026-10-27'].title,'Moved');assert.equal(db.tables.account_state[1].data.events.length,0);
+  assert.equal((await request('/state',{method:'PUT',body:{revision:1,data:{...blank(),events:[{...event,recurrence:{...event.recurrence,interval:0}}]}}})).status,400);
 });
