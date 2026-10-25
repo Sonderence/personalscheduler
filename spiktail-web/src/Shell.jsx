@@ -16,7 +16,7 @@ export default function Shell() {
   useEffect(()=>{let alive=true;api('/account').then(a=>{if(alive)setAccount(a);}).catch(e=>{if(alive && e.status!==401)setError(e.message);}).finally(()=>{if(alive)setLoading(false);});
     function expired(){setAccount(null);} window.addEventListener('session-expired',expired);
     return()=>{alive=false;window.removeEventListener('session-expired',expired);};},[]);
-  useEffect(()=>{if(!account)document.documentElement.dataset.theme='Grass';},[account]);
+  useEffect(()=>{if(!account)document.documentElement.dataset.theme='Spiketail';},[account]);
   if(loading)return <p className="auth-shell" role="status">Loading Spiketail…</p>;
   if(error)return <main className="auth-shell"><p role="alert">{error}</p><button onClick={()=>window.location.reload()}>Retry</button></main>;
   return account ? <CalendarAccount key={generation} account={account} onAccount={setAccount} onLogout={()=>setAccount(null)}/> : <Auth onLogin={login}/>;

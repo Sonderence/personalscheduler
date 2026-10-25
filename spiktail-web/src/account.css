@@ -1,11 +1,23 @@
-:root, :root[data-theme="Grass"] {
+:root[data-theme="Grass"], :root, :root[data-theme="Spiketail"] {
   --bg:#131314; --panel:#1a211c; --card:#191e1a; --raised:#202923;
   --event-bg:#29342e; --text:#e5ece7; --muted:#b0c3b7; --accent:#a5d9bd; --on-accent:#183323; --border:#71887a;
 }
-:root[data-theme="Fire"] { --bg:#0d0b0b; --panel:#201617; --card:#1b1113; --raised:#2e1b1d; --event-bg:#342225; --text:#f5e8e8; --muted:#d4b6b9; --accent:#ffaaaa; --on-accent:#390a12; --border:#9a7478; }
-:root[data-theme="Earth"] { --bg:#201c18; --panel:#2a241f; --card:#27221c; --raised:#362d25; --event-bg:#3b3025; --text:#f2eadf; --muted:#d2c0aa; --accent:#e0bb90; --on-accent:#312010; --border:#a08b72; }
+:root[data-theme="Fire"] { --bg:#100909; --panel:#251012; --card:#1d0c0e; --raised:#361517; --event-bg:#301315; --text:#fff0e5; --muted:#e6b5a2; --accent:#ff6859; --secondary:#ffbd66; --on-accent:#240506; --border:#b47e6b; }
+:root[data-theme="Earth"] { --bg:#181614; --panel:#2a241f; --card:#27221c; --raised:#362d25; --event-bg:#3b3025; --text:#f2eadf; --muted:#d2c0aa; --accent:#e0bb90; --on-accent:#312010; --border:#a08b72; }
+:root[data-theme="Forest"] { --bg:#08130b; --panel:#102416; --card:#0d1e12; --raised:#1c3520; --event-bg:#1b3020; --text:#e8f5dc; --muted:#b2cba2; --accent:#c0ee63; --on-accent:#192805; --border:#809b6b; }
+:root[data-theme="Air"] { --bg:#25232e; --panel:#302e3c; --card:#2b2936; --raised:#3a3748; --event-bg:#383444; --text:#f4efff; --muted:#d0c8df; --accent:#e1c7ff; --on-accent:#30203e; --border:#a39aaf; }
+:root[data-theme="Metal"] { --bg:#080e19; --panel:#121c2b; --card:#0e1725; --raised:#202d40; --event-bg:#243043; --text:#edf0f5; --muted:#bfc8d6; --accent:#d5dce5; --on-accent:#162033; --border:#8998ad; }
+:root[data-theme="Ice"] { --bg:#10272b; --panel:#193439; --card:#163035; --raised:#214147; --event-bg:#203d43; --text:#edffff; --muted:#bddde0; --accent:#9df4f0; --on-accent:#0b3032; --border:#82b5b9; }
 :root[data-theme="Water"] { --bg:#0e151d; --panel:#162331; --card:#14212d; --raised:#203247; --event-bg:#24394d; --text:#e6eff9; --muted:#b1c8df; --accent:#a3ccff; --on-accent:#102a49; --border:#7698b9; }
 :root[data-theme="Thunder"] { --bg:#100d18; --panel:#1b1627; --card:#171220; --raised:#2a223b; --event-bg:#302740; --text:#f4effc; --muted:#c8bbde; --accent:#f2db79; --on-accent:#2b2310; --border:#9584af; }
+:root[data-theme="Fire"] .add,
+:root[data-theme="Fire"] .new-event,
+:root[data-theme="Fire"] .more-tasks,
+:root[data-theme="Fire"] a { color:var(--secondary); }
+:root[data-theme="Fire"] button:focus-visible,
+:root[data-theme="Fire"] input:focus,
+:root[data-theme="Fire"] select:focus,
+:root[data-theme="Fire"] textarea:focus { outline-color:var(--secondary); }
 * { box-sizing:border-box; }
 body { background:var(--bg);color:var(--text);font:14px 'Segoe UI',sans-serif; }
 button,input,select {font:inherit;}

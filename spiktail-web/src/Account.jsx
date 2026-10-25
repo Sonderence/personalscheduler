@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
-import { THEMES, passwordValid, strength } from '../shared/validation';
+import { THEMES, normalizeTheme, passwordValid, strength } from '../shared/validation';
 
 export function PasswordFields({fields,setFields,current=false}) {
   return <>{current && <label>Current password<input type="password" required autoComplete="current-password" maxLength={128} value={fields.currentPassword || ''} onChange={e=>setFields({...fields,currentPassword:e.target.value})}/></label>}
@@ -59,7 +59,7 @@ export function Profile({account,onLogout,onName,theme,onTheme,history,hasUnsave
     {open && <section className="profile-menu panel" aria-label="Profile options"><p>@{account.username}</p>
       <button onClick={()=>{setMode('name');setFields({name:account.name});setError('');setOpen(false);}}>Change name</button>
       <button onClick={()=>{setMode('password');setFields({});setError('');setOpen(false);}}>Change password</button>
-      <label>Theme<select aria-label="Theme" value={theme} onChange={e=>onTheme(e.target.value)}>{THEMES.map(t=><option key={t}>{t}</option>)}</select></label>
+      <label>Theme<select aria-label="Theme" value={normalizeTheme(theme)} onChange={e=>onTheme(e.target.value)}>{THEMES.map(t=><option key={t}>{t}</option>)}</select></label>
       <button onClick={()=>{setMode('history');setOpen(false);}}>Completion history</button>
       {hasUnsaved && <p className="muted">Unsaved edits will be discarded. Download a copy before logging out.</p>}
       <button onClick={async()=>{try{await api('/logout',{});onLogout();}catch(e){setError(e.message);}}}>{hasUnsaved ? 'Log out and discard unsaved changes':'Log out'}</button>

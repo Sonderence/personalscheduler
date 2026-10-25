@@ -1,4 +1,5 @@
-export const THEMES = ['Grass', 'Fire', 'Earth', 'Water', 'Thunder'];
+export const THEMES = ['Spiketail', 'Fire', 'Earth', 'Forest', 'Air', 'Metal', 'Ice', 'Water', 'Thunder'];
+export const normalizeTheme = theme => theme === 'Grass' ? 'Spiketail' : theme;
 export const IDLE_MS = 36 * 60 * 60 * 1000;
 export function requireValue(ok, message = 'Invalid request.', status = 400) {
   if (!ok) throw Object.assign(new Error(message), { status });
@@ -32,7 +33,7 @@ const dateValid = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) &&
 const timeValid = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 export function validateState(value) {
   requireValue(value && Array.isArray(value.events) && Array.isArray(value.tasks) && Array.isArray(value.history), 'Invalid calendar data.');
-  requireValue(THEMES.includes(value.theme), 'Invalid theme.');
+  requireValue(THEMES.includes(normalizeTheme(value.theme)), 'Invalid theme.');
   requireValue(value.events.length <= 5000 && value.tasks.length <= 5000 && value.history.length <= 20000, 'Account data limit exceeded.');
   for (const [kind, list] of [['event', value.events], ['task', value.tasks]]) {
     const ids = new Set();
@@ -50,5 +51,5 @@ export function validateState(value) {
   }
   for (const h of value.history) requireValue(h && text(h.id,1,200) && text(h.taskId,1,100) && text(h.title,1,200) && dateValid(h.date) && Number.isSafeInteger(h.at) && h.at > 0, 'Invalid completion history.');
   // Only known top-level fields persist; no account identifiers are accepted here.
-  return { events: value.events, tasks: value.tasks, history: value.history, theme: value.theme };
+  return { events: value.events, tasks: value.tasks, history: value.history, theme: normalizeTheme(value.theme) };
 }

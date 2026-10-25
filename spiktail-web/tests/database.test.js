@@ -10,12 +10,14 @@ test('PostgreSQL migration enforces privileges, identity and session rules',asyn
     create schema auth; create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb,
       encrypted_password text,email_confirmed_at timestamptz);`);
   await db.exec(await readFile(new URL('../supabase/migrations/202610240001_private_accounts.sql',import.meta.url),'utf8'));
+  const themeMigration=await readFile(new URL('../supabase/migrations/202610250001_expanded_themes.sql',import.meta.url),'utf8');
+  await db.exec(themeMigration);
   const a='00000000-0000-4000-8000-000000000001', b='00000000-0000-4000-8000-000000000002';
   const insert=(id,name,user)=>db.query(`insert into auth.users values($1,$2,$3,'hash',now())`,[id,`${user}@example.com`,JSON.stringify({name,username:user})]);
   await insert(a,'Ada','ada');await insert(b,'Bob','bob');
   await t.test('signup trigger initializes a profile and empty private state',async()=>{
     assert.equal((await db.query('select count(*)::int n from public.profiles')).rows[0].n,2);
-    assert.deepEqual((await db.query('select data from public.account_state where user_id=$1',[a])).rows[0].data,{events:[],tasks:[],history:[],theme:'Grass'});
+    assert.deepEqual((await db.query('select data from public.account_state where user_id=$1',[a])).rows[0].data,{events:[],tasks:[],history:[],theme:'Spiketail'});
   });
   await t.test('case-folded usernames are unique and malformed signup rolls back',async()=>{
     await assert.rejects(()=>insert('00000000-0000-4000-8000-000000000003','Other','ADA'),/unique/i);
@@ -66,5 +68,14 @@ test('PostgreSQL migration enforces privileges, identity and session rules',asyn
     const write=()=>db.query('update public.account_state set revision=revision+1 where user_id=$1 and revision=0 returning revision',[a]);
     assert.equal((await write()).rows.length,1);assert.equal((await write()).rows.length,0);
     assert.equal((await db.query('select revision from public.account_state where user_id=$1',[b])).rows[0].revision,0);
+  });
+  await t.test('theme upgrade preserves calendars, converts Grass, and prevents stale writes',async()=>{
+    await db.query("update public.account_state set data=jsonb_set(data,'{theme}','\"Grass\"'),revision=7 where user_id=$1",[a]);
+    const before=(await db.query('select data from public.account_state where user_id=$1',[a])).rows[0].data;
+    await db.exec(themeMigration);
+    const row=(await db.query('select data,revision from public.account_state where user_id=$1',[a])).rows[0];
+    assert.deepEqual(row.data,{...before,theme:'Spiketail'});assert.equal(row.revision,8);
+    for(const theme of ['Spiketail','Fire','Earth','Forest','Air','Metal','Ice','Water','Thunder'])await db.query("update public.account_state set data=jsonb_set(data,'{theme}',to_jsonb($1::text)) where user_id=$2",[theme,b]);
+    await assert.rejects(()=>db.query("update public.account_state set data=jsonb_set(data,'{theme}','\"Unknown\"') where user_id=$1",[b]),/check constraint/i);
   });
 });

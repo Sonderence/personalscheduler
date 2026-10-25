@@ -8,7 +8,7 @@ export function normalizeLegacy(value) {
     for(const [date,done] of Object.entries(t.done || {}))if(done)history.push({id:`legacy:${t.id}:${date}`,taskId:t.id,title:t.title,date,at:Date.parse(`${date}T12:00:00Z`)});
     if(t.global && t.completedAt)history.push({id:`legacy:${t.id}:global`,taskId:t.id,title:t.title,date:new Date(t.completedAt).toISOString().slice(0,10),at:t.completedAt});
   }
-  return validateState({events:value.events.map(defaults),tasks,history,theme:'Grass'});
+  return validateState({events:value.events.map(defaults),tasks,history,theme:'Spiketail'});
 }
 export function mergeImport(account,legacy) {
   const merge=(a,b)=>[...a,...b.filter(item=>!a.some(existing=>existing.id===item.id))];

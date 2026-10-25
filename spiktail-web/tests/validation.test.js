@@ -1,10 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { passwordValid, signup, validateState } from '../shared/validation.js';
+import { passwordValid, signup, validateState, THEMES } from '../shared/validation.js';
 import { normalizeLegacy, mergeImport } from '../shared/import.js';
 const input={name:' Ada ',username:'ADA_1',email:'Ada@example.com',emailAgain:'ada@example.com',password:'secure12!',passwordAgain:'secure12!'};
 const event={id:'e',title:'Event',date:'2026-10-24',start:'09:00',end:'10:00',description:'',global:false,repeat:'none',color:'Green'};
-const state={events:[event],tasks:[],history:[],theme:'Grass'};
+const state={events:[event],tasks:[],history:[],theme:'Spiketail'};
+test('all themes are accepted and legacy Grass saves use the Spiketail name',()=>{
+  for(const theme of THEMES)assert.equal(validateState({...state,theme}).theme,theme);
+  assert.equal(validateState({...state,theme:'Grass'}).theme,'Spiketail');
+  assert.ok(!THEMES.includes('Grass'));
+});
 test('password policy requires length, number, punctuation, rejects spaces as special',()=>{
   for(const p of ['short1!','abcdefgh!','abcdefgh1','abcde12 ','abc1234漢'])assert.equal(passwordValid(p),false,p);
   assert.equal(passwordValid('eight12!'),true);assert.equal(passwordValid('a'.repeat(129)+'1!'),false);

@@ -1,6 +1,6 @@
 # Spiketail account sync setup
 
-The source from `spiketailzip_10_24_26.zip` is the baseline. Calendar layout, day/week/month views, event editing, recurring tasks, midnight cleanup, and 24-hour global-task cleanup remain. Completion history now survives cleanup. Grass remains the default theme.
+The source from `spiketailzip_10_24_26.zip` is the baseline. Calendar layout, day/week/month views, event editing, recurring tasks, midnight cleanup, and 24-hour global-task cleanup remain. Completion history now survives cleanup. Spiketail (formerly Grass) remains the default theme.
 
 This version requires a Node server beside the React app. A static-only deployment cannot securely run this version. Supabase supplies identity, email confirmation/recovery, and PostgreSQL storage. The server supplies opaque cookie sessions, username login/recovery, validation, and account-scoped sync. No Supabase key or session token is shipped to the browser.
 
@@ -15,6 +15,8 @@ Configure custom SMTP with a verified sender. The built-in testing mail service 
 Replace **Confirm signup** email content with `supabase/templates/confirmation.html` and **Reset password** with `supabase/templates/recovery.html`. These use `{{ .Token }}` rather than links. Users enter the emailed code in the app; codes are verified by Supabase and cannot be reused. Keep the configured OTP length between 6 and 10 digits. Password reset returns the user to login and revokes every application session. No recovery token is accepted from a URL.
 
 References: [email templates](https://supabase.com/docs/guides/auth/auth-email-templates), [password security](https://supabase.com/docs/guides/auth/password-security), [Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits).
+
+After the initial migration, apply `supabase/migrations/202610250001_expanded_themes.sql` in the same SQL editor. Existing installations only need this new migration; do not rerun the initial migration. It adds Forest, Air, Metal, and Ice, renames saved Grass preferences to Spiketail, and preserves all events, tasks, and completion history. Restart the Node server and refresh the browser after applying it.
 
 ## 2. Set server environment variables
 
@@ -91,6 +93,6 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The unit/API tests cover validation, import preservation, account scope, CSRF, cookie settings, inactivity boundaries, rate-limit failure, recovery, logout, and stale writes. Database tests execute the migration in real embedded PostgreSQL (PGlite) with a minimal Auth schema and exercise grants, triggers, unique usernames, session expiry/revocation, rate buckets, and revision updates. Contrast tests check all five palettes against WCAG AA text ratios and 3:1 control borders. Browser tests use a mocked API for signup/code entry, import, completion/history, theme save, event creation, view controls, failed saves, conflict resolution, and logout.
+The unit/API tests cover validation, import preservation, account scope, CSRF, cookie settings, inactivity boundaries, rate-limit failure, recovery, logout, and stale writes. Database tests execute the migration in real embedded PostgreSQL (PGlite) with a minimal Auth schema and exercise grants, triggers, unique usernames, session expiry/revocation, rate buckets, and revision updates. Contrast tests check all nine palettes against WCAG AA text ratios and 3:1 control borders. Browser tests use a mocked API for signup/code entry, import, completion/history, theme save, event creation, view controls, failed saves, conflict resolution, and logout.
 
 Before exposing a live deployment, run signup/code delivery, username/email login, resend, username recovery, password reset/change and two-device sync against the configured Supabase project and real mail provider. Confirm expired/replayed OTP rejection, account isolation with two real users, and secure cookie flags over HTTPS. Automated local tests do not claim to verify live SMTP, Supabase project settings, or hosting configuration.
