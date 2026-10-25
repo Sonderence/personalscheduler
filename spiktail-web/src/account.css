@@ -29,6 +29,7 @@ label input,label select{display:block;width:100%;padding:10px;margin-top:7px;ba
 .primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent);}
 .panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:20px;}
 .brand{color:var(--accent);font-size:30px;}
+.calendar-brand .subtitle{margin:2px 0 0 42px;line-height:1.5;}
 .muted{color:var(--muted);font-size:12px;}
 .error{color:#ffb5b5;}
 .auth-shell{max-width:480px;margin:6vh auto;padding:20px;}

@@ -1,5 +1,19 @@
 import { test, expect } from '@playwright/test';
 import { THEMES } from '../../shared/validation.js';
+test('calendar tagline aligns with the wordmark and uses a tighter logo gap',async({page},testInfo)=>{
+  await backend(page);await page.goto('/');
+  await expect(page.locator('.calendar-brand')).toBeVisible();
+  for(const width of [1280,390]){
+    await page.setViewportSize({width,height:844});
+    const word=await page.locator('.calendar-brand .spiketail-wordmark').boundingBox();
+    const tagline=await page.locator('.calendar-brand .subtitle').boundingBox();
+    const mark=await page.locator('.calendar-brand svg').boundingBox();
+    expect(Math.abs(word.x-tagline.x)).toBeLessThan(1);
+    expect(word.x-(mark.x+mark.width)).toBeCloseTo(2,0);
+    expect(tagline.y-(mark.y+mark.height)).toBeCloseTo(2,0);
+  }
+  await page.locator('.calendar-brand').screenshot({path:testInfo.outputPath('brand-spacing.png')});
+});
 test('an empty server response shows a useful connection error',async({page})=>{
   await page.route('**/api/**',route=>route.fulfill({status:500,body:''}));
   await page.goto('/');

@@ -457,7 +457,7 @@ export default function App({ data, setData, profile }) {
 >
       <style>{styles}</style>
       <header>
-        <div>
+        <div className="calendar-brand">
           <div className="brand">
             <SpiketailLogo />
           </div>
