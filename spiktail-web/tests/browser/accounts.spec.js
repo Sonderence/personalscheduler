@@ -35,10 +35,42 @@ test('all nine themes can be selected and saved; old Grass accounts show Spiketa
   for(const theme of [...THEMES].reverse()){
     await select.selectOption(theme);await expect.poll(()=>api.writes.at(-1)?.data.theme).toBe(theme);
     expect(await page.evaluate(()=>document.documentElement.dataset.theme)).toBe(theme);
+    const colors=await page.locator('.brand svg').evaluate(svg=>{
+      const sample=document.createElement('span');sample.style.color='var(--accent)';document.body.append(sample);
+      const expected=getComputedStyle(sample).color;sample.remove();
+      return {fill:getComputedStyle(svg).fill,expected,transform:getComputedStyle(svg).transform};
+    });
+    expect(colors.fill).toBe(colors.expected);expect(colors.transform).toBe('none');
     await page.getByRole('button',{name:'Ada ▾'}).click();
     await page.screenshot({path:testInfo.outputPath(`${theme.toLowerCase()}.png`),fullPage:true});
     await page.getByRole('button',{name:'Ada ▾'}).click();
   }
+});
+test('approved Sway mark renders at small sizes and is decorative beside live brand text',async({page},testInfo)=>{
+  await backend(page,{loggedIn:false});await page.goto('/');
+  await expect(page.getByRole('heading',{name:'Spiketail',exact:true})).toHaveCount(1);
+  const svg=page.locator('.brand svg');await expect(svg).toHaveAttribute('aria-hidden','true');
+  const approved=await page.evaluate(async()=>{
+    const doc=new DOMParser().parseFromString(await (await fetch('/brand/symbol.svg')).text(),'image/svg+xml');
+    return [...doc.querySelectorAll('path')].map(p=>p.getAttribute('d'));
+  });
+  expect(await svg.locator('path').evaluateAll(paths=>paths.map(p=>p.getAttribute('d')))).toEqual(approved);
+  await page.evaluate(()=>{
+    const sample=document.createElement('section');sample.id='logo-size-review';sample.style.cssText='display:flex;flex-wrap:wrap;gap:20px;padding:24px;';
+    for(const dark of [true,false]){
+      const panel=document.createElement('div');panel.style.cssText=`padding:24px;background:${dark?'#131314':'#E5ECE7'};color:${dark?'#A5D9BD':'#131314'};display:flex;align-items:center;gap:20px;flex-wrap:wrap;`;
+      for(const size of [16,24,32,40,64]){
+        const group=document.createElement('div');group.style.textAlign='center';
+        const mark=document.querySelector('.brand svg').cloneNode(true);mark.style.cssText=`display:block;width:${size}px;height:${size}px;color:inherit;`;
+        group.append(mark,document.createTextNode(`${size}px`));panel.append(group);
+      }
+      for(const size of [16,32]){const image=document.createElement('img');image.src='/favicon.svg';image.width=size;image.height=size;image.alt=`Favicon ${size}px`;panel.append(image);}
+      sample.append(panel);
+    }
+    document.body.append(sample);
+  });
+  await page.locator('#logo-size-review img').evaluateAll(images=>Promise.all(images.map(image=>image.decode())));
+  await page.locator('#logo-size-review').screenshot({path:testInfo.outputPath('small-logo-review.png')});
 });
 test('signup collects duplicate email/password, shows strength, and verifies an emailed code',async({page},testInfo)=>{
   await backend(page,{loggedIn:false});await page.goto('/');

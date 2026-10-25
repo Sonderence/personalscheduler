@@ -1,3 +1,4 @@
+import { SpiketailLogo } from "./SpiketailLogo";
 import { useEffect, useState } from "react";
 
 const COLORS = {
@@ -175,7 +176,6 @@ html, body, #root {
 .global-sidebar { width: 224px; }
 .panel { padding: 16px; }
 .brand { display: flex; align-items: center; gap: 10px; }
-.dragonfly-logo { width: 38px; height: 38px; flex: none; }
 
 .day-top {
   display: flex;
@@ -459,42 +459,7 @@ export default function App({ data, setData, profile }) {
       <header>
         <div>
           <div className="brand">
-            <svg
-              className="dragonfly-logo"
-              viewBox="0 0 48 56"
-              fill="none"
-              aria-hidden="true"
-            >
-              <circle
-                cx="24"
-                cy="9"
-                r="2.5"
-                fill="currentColor"
-              />
-              <path
-                d="M24 13v36"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-              <path
-                d="M23 22C13 9 4 11 5 17c1 5 9 7 18 7
-                   M25 22C35 9 44 11 43 17c-1 5-9 7-18 7
-                   M23 27C13 21 7 25 9 29c2 4 8 4 14 0
-                   M25 27C35 21 41 25 39 29c-2 4-8 4-14 0"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M22 36h4M22 41h4M23 46h2"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
-            </svg>
-            Spiketail
+            <SpiketailLogo />
           </div>
           <p className="subtitle">Calm the daily buzz.</p>
         </div>
