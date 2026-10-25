@@ -78,4 +78,11 @@ test('PostgreSQL migration enforces privileges, identity and session rules',asyn
     for(const theme of ['Spiketail','Fire','Earth','Forest','Air','Metal','Ice','Water','Thunder'])await db.query("update public.account_state set data=jsonb_set(data,'{theme}',to_jsonb($1::text)) where user_id=$2",[theme,b]);
     await assert.rejects(()=>db.query("update public.account_state set data=jsonb_set(data,'{theme}','\"Unknown\"') where user_id=$1",[b]),/check constraint/i);
   });
+  await t.test('hard account deletion cascades all private data and sessions without affecting another user',async()=>{
+    await db.query('delete from auth.users where id=$1',[a]);
+    for(const [table,key] of [['profiles','id'],['account_state','user_id'],['app_sessions','user_id']]){
+      assert.equal((await db.query(`select * from public.${table} where ${key}=$1`,[a])).rows.length,0);
+      assert.equal((await db.query(`select * from public.${table} where ${key}=$1`,[b])).rows.length,1);
+    }
+  });
 });

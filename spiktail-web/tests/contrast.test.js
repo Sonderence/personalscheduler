@@ -16,5 +16,8 @@ test('all nine themes meet AA text contrast and 3:1 control boundaries',async()=
     if(vars.secondary)for(const bg of ['bg','panel','card','raised','event-bg'])assert.ok(contrast(vars.secondary,vars[bg])>=4.5,`${name} secondary/${bg}`);
     assert.ok(contrast(vars['on-accent'],vars.accent)>=4.5,`${name} button text`);
     for(const bg of ['bg','panel','card','raised'])assert.ok(contrast(vars.border,vars[bg])>=3,`${name} border/${bg}`);
+    for(const bg of ['bg','panel'])assert.ok(contrast('#ffb5b5',vars[bg])>=3,`${name} destructive button boundary`);
   }
+  assert.ok(contrast('#ffffff','#b42332')>=4.5,'destructive button text');
+  assert.ok(contrast('#ffffff','#941c28')>=4.5,'destructive button hover text');
 });

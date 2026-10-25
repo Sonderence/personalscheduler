@@ -6,6 +6,7 @@ import { expandEvents, eventDetails, changeSeries, makeRecurrence, recurrenceEqu
 import { validateState } from '../shared/validation';
 import { RecurrenceSettings } from './RecurrenceSettings';
 import { AddLabel } from './AddLabel';
+import { LegalLinks } from './LegalLinks';
 
 function key(date) {
   return [
@@ -681,7 +682,7 @@ export default function App({ data, setData, profile }) {
           </aside>
       </div>
 
-      <footer>Private account sync · Device local time · No calendar integrations</footer>
+      <footer>Private account sync · Device local time · No calendar integrations<LegalLinks /></footer>
 
       {dialog && !seriesAction && (
         <div className="backdrop">

@@ -1,6 +1,46 @@
 import { test, expect } from '@playwright/test';
 import { THEMES } from '../../shared/validation.js';
 import { THEME_EVENT_COLOR } from '../../shared/calendar.js';
+
+test('policy pages are public, linked from account and calendar screens, and readable on mobile',async({page},testInfo)=>{
+  let requests=0;await page.route('**/api/**',route=>{requests++;return route.fulfill({status:401,contentType:'application/json',body:'{"error":"Please log in."}'});});
+  for(const [path,title] of [['/privacy','Privacy Policy'],['/terms','Terms of Use']]){
+    await page.goto(path);await expect(page.getByRole('heading',{name:title,exact:true})).toBeVisible();expect(requests).toBe(0);
+    await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:testInfo.outputPath(`${title}.png`),fullPage:true});
+  }
+  await page.getByRole('link',{name:'Back to Spiketail'}).click();await expect(page.getByRole('heading',{name:'Log in',exact:true})).toBeVisible();
+  await expect(page.getByRole('navigation',{name:'Legal'}).getByRole('link',{name:'Privacy Policy'})).toHaveAttribute('href','/privacy');
+  await page.getByRole('button',{name:'Sign up',exact:true}).click();await expect(page.locator('.signup-legal')).toContainText('By creating an account');
+  await expect(page.locator('.signup-legal').getByRole('link',{name:'Terms of Use'})).toHaveAttribute('target','_blank');
+  await page.unroute('**/api/**');await backend(page);await page.goto('/');await expect(page.locator('footer').getByRole('link',{name:'Terms of Use'})).toBeVisible();
+});
+
+test('account settings groups name/password changes and deletion requires exact confirmation',async({page},testInfo)=>{
+  const api=await backend(page,{legacy:true});await page.goto('/');await page.getByRole('button',{name:'Ada ▾'}).click();
+  await expect(page.getByRole('button',{name:'Change name',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Change password',exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'Account settings',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Change name',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Change password',exact:true})).toBeVisible();await expect(page.getByLabel('Theme',{exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'Back to profile'}).click();await expect(page.getByLabel('Theme',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Account settings',exact:true}).click();await page.getByRole('button',{name:'Delete account',exact:true}).click();
+  let dialog=page.getByRole('dialog',{name:'Delete account?'});await expect(dialog).toContainText('cannot be undone');
+  await expect(dialog.getByRole('button',{name:'Yes',exact:true})).toBeDisabled();await dialog.getByLabel('Type delete to confirm').fill('DELETE');await expect(dialog.getByRole('button',{name:'Yes',exact:true})).toBeDisabled();
+  await dialog.getByRole('button',{name:'No, keep account'}).click();expect(api.writes.filter(w=>w.deletion)).toHaveLength(0);
+  await page.getByRole('button',{name:'Ada ▾'}).click();await page.getByRole('button',{name:'Account settings',exact:true}).click();await page.getByRole('button',{name:'Delete account',exact:true}).click();
+  dialog=page.getByRole('dialog',{name:'Delete account?'});await dialog.getByLabel('Type delete to confirm').fill('delete');
+  await page.setViewportSize({width:390,height:844});await dialog.screenshot({path:testInfo.outputPath('delete-account-mobile.png')});
+  await dialog.getByRole('button',{name:'Yes',exact:true}).click();await expect(page.getByRole('heading',{name:'Log in',exact:true})).toBeVisible();expect(api.writes.filter(w=>w.deletion)).toEqual([{deletion:{confirmation:'delete'}}]);
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('spiketail')).tasks[0].id)).toBe('legacy-task');
+});
+
+test('a failed deletion keeps the account and modal available to retry',async({page})=>{
+  await backend(page);await page.route('**/api/account',route=>route.request().method()==='DELETE' ? route.fulfill({status:503,contentType:'application/json',body:'{"error":"Service unavailable. Please try again."}'}):route.fallback());
+  await page.goto('/');await page.getByRole('button',{name:'Ada ▾'}).click();await page.getByRole('button',{name:'Account settings',exact:true}).click();await page.getByRole('button',{name:'Delete account',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Delete account?'});await dialog.getByLabel('Type delete to confirm').fill('delete');await dialog.getByRole('button',{name:'Yes',exact:true}).click();
+  await expect(dialog.getByRole('alert')).toContainText('Service unavailable');await expect(dialog.getByRole('button',{name:'Yes',exact:true})).toBeEnabled();
+  await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(page.getByRole('button',{name:'Ada ▾'})).toBeFocused();
+});
 test('calendar tagline aligns with the wordmark and uses a tighter logo gap',async({page},testInfo)=>{
   await backend(page);await page.goto('/');
   await expect(page.locator('.calendar-brand')).toBeVisible();
@@ -31,6 +71,7 @@ async function backend(page,{loggedIn=true,legacy=false,theme='Spiketail'}={}){
   await page.route('**/api/**',async route=>{
     const req=route.request(),url=new URL(req.url()),path=url.pathname;let body=req.postDataJSON();
     const json=(value,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(value)});
+    if(path==='/api/account' && req.method()==='DELETE'){writes.push({deletion:body});account=false;return json({ok:true});}
     if(path==='/api/account')return account ? json({name:'Ada',username:'ada'}):json({error:'Please log in.'},401);
     if(path==='/api/auth/signup')return json({message:'Check your inbox for a code.'});
     if(path==='/api/auth/verify' || path==='/api/auth/login'){account=true;return json({ok:true});}

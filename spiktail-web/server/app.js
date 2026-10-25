@@ -151,6 +151,14 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
     checked(await db.from('profiles').update({name:req.body.name.trim()}).eq('id',req.account));
     res.json({ok:true});
   });
+  app.delete('/api/account',session,async(req,res) => {
+    await authRate(req,5);
+    requireValue(req.body.confirmation === 'delete','Type delete to confirm account deletion.');
+    // Hard deletion cascades through profiles, account_state, and app_sessions.
+    // Use only the authenticated identity; never accept a user ID from the browser.
+    checked(await db.auth.admin.deleteUser(req.account,false));
+    res.clearCookie(cookie,cookieOptions).json({ok:true});
+  });
   app.post('/api/account/password',session,async(req,res) => {
     await authRate(req,5);
     requireValue(passwordValid(req.body.password) && req.body.password === req.body.passwordAgain,'Passwords must match and meet all requirements.');

@@ -36,6 +36,22 @@ async function fixture(t,{production=false}={}){
   return {db,request,calls,emails,user,auth};
 }
 test('anonymous and expired cookies cannot read private data',async t=>{const {request,db}=await fixture(t);assert.equal((await request('/state',{cookie:false})).status,401);db.tables.app_sessions[0].last_active=Date.now()-IDLE_MS;assert.equal((await request('/state')).status,401);});
+test('account deletion requires a session, exact confirmation, trusted origin, and rate allowance',async t=>{
+  const {request,db}=await fixture(t);let deleted=0;db.auth.admin.deleteUser=async()=>{deleted++;return {data:{}};};
+  const remove=options=>request('/account',{method:'DELETE',body:{confirmation:'delete'},...options});
+  assert.equal((await remove({cookie:false})).status,401);
+  assert.equal((await remove({requestOrigin:'https://evil.example'})).status,403);
+  for(const confirmation of [undefined,'DELETE',' delete','delete ',true])assert.equal((await remove({body:{confirmation}})).status,400);
+  db.allowRate=false;assert.equal((await remove()).status,429);assert.equal(deleted,0);
+});
+test('account hard deletion uses the authenticated ID and clears the cookie only on success',async t=>{
+  const {request,db}=await fixture(t);const calls=[];
+  db.auth.admin.deleteUser=async(...args)=>{calls.push(args);return {error:{message:'private provider error'}};};
+  const remove=()=>request('/account',{method:'DELETE',body:{confirmation:'delete',user_id:'B'}});
+  const failed=await remove();assert.equal(failed.status,503);assert.equal(failed.headers.get('set-cookie'),null);assert.equal((await request('/account')).status,200);
+  db.auth.admin.deleteUser=async(...args)=>{calls.push(args);return {data:{}};};
+  const success=await remove();assert.equal(success.status,200);assert.match(success.headers.get('set-cookie'),/spiketail=;/);assert.deepEqual(calls,[['A',false],['A',false]]);
+});
 test('polling does not renew activity; explicit activity does',async t=>{const {request,db}=await fixture(t);db.tables.app_sessions[0].last_active=Date.now()-60000;const before=db.tables.app_sessions[0].last_active;assert.equal((await request('/state')).status,200);assert.equal(db.tables.app_sessions[0].last_active,before);await request('/activity',{method:'POST',body:{}});assert.ok(db.tables.app_sessions[0].last_active>before);});
 test('account ID injection cannot read or write another account; stale revisions conflict',async t=>{const {request,db}=await fixture(t);const initial=await (await request('/state?user_id=B')).json();assert.equal(initial.data.theme,'Spiketail');assert.equal((await request('/state',{method:'PUT',body:{user_id:'B',revision:0,data:{...blank(),theme:'Water'}}})).status,200);assert.equal(db.tables.account_state[1].data.theme,'Fire');assert.equal((await request('/state',{method:'PUT',body:{revision:0,data:blank()}})).status,409);});
 test('CSRF origin checks reject writes and all JSON is non-cacheable',async t=>{const {request}=await fixture(t);assert.equal((await request('/logout',{method:'POST',body:{},requestOrigin:'https://evil.example'})).status,403);assert.equal((await request('/state')).headers.get('cache-control'),'no-store');});
