@@ -51,6 +51,22 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
   async function identity(identifier) {
     return checked(await db.rpc('login_identity',{p_identifier:identifier}))?.[0];
   }
+  function signupFailure(error,res) {
+    const code=typeof error.code === 'string' && /^[a-z_]{1,80}$/.test(error.code) ? error.code : 'unknown_error';
+    const messages={
+      weak_password:'Supabase rejected the password. Its configured password rules may be stricter than the rules shown here.',
+      email_address_invalid:'Supabase rejected the email address. Check the address and try again.',
+      email_address_not_authorized:'Supabase is not authorized to email this address. Check the custom SMTP settings.',
+      signup_disabled:'Signup is disabled in Supabase.',
+      email_provider_disabled:'Email signup is disabled in Supabase.',
+      captcha_failed:'Supabase requires CAPTCHA verification, but it is not configured in this app.',
+      over_email_send_rate_limit:'The email sending limit has been reached. Wait before trying again.',
+      over_request_rate_limit:'Too many signup requests. Wait before trying again.'
+    };
+    // Never log credentials, addresses, codes, or the provider's raw error text.
+    console.error(`[Spiketail signup] status=${Number(error.status)||0} code=${code}`);
+    return res.status(error.status===429 ? 429 : messages[code] ? 400 : 503).json({error:messages[code] || `Signup could not be completed (${code}). Check Supabase Auth logs for the cause.`});
+  }
   async function establish(user,res,req,version) {
     requireValue(user?.email_confirmed_at,'Confirm your email before logging in.',401);
     if (req.cookies[cookie]) checked(await db.from('app_sessions').delete().eq('token_hash',hash(req.cookies[cookie])));
@@ -66,7 +82,7 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
     const client = authClient();
     const {error} = await client.auth.signUp({email:input.email,password:input.password,options:{data:{name:input.name,username:input.username}}});
     // Do not reveal whether a username/email already exists. The DB unique constraint arbitrates races.
-    if (error && ![400,422].includes(error.status)) throw Object.assign(new Error('Signup unavailable. Please try again.'),{status:503});
+    if (error && !['user_already_exists','email_exists'].includes(error.code)) return signupFailure(error,res);
     res.json({message:'If the details are available, a confirmation code has been emailed. Otherwise try another username or recover your account.'});
   });
   app.post('/api/auth/verify', async(req,res) => {
@@ -81,7 +97,7 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
   app.post('/api/auth/resend', async(req,res) => {
     await authRate(req,4);
     const result = await authClient().auth.resend({type:'signup',email:email(req.body.email)});
-    if(result.error && result.error.status >= 500) throw Object.assign(new Error('Email service unavailable.'),{status:503});
+    if(result.error && !['user_not_found','email_not_confirmed'].includes(result.error.code)) return signupFailure(result.error,res);
     res.json({message:'If eligible, a new confirmation code has been sent.'});
   });
   app.post('/api/auth/login', async(req,res) => {

@@ -68,3 +68,11 @@ test('signup service failures do not pretend that an email was sent',async t=>{
   const r=await request('/auth/signup',{method:'POST',body:{name:'Ada',username:'ada',email:'ada@example.com',emailAgain:'ada@example.com',password:'correct1!',passwordAgain:'correct1!'}});
   assert.equal(r.status,503);assert.ok(!(await r.text()).includes('has been emailed'));
 });
+test('signup shows safe actionable errors for upstream password policy and email limits',async t=>{
+  const {request,auth}=await fixture(t);
+  const body={name:'Ada',username:'ada',email:'ada@example.com',emailAgain:'ada@example.com',password:'correct1!',passwordAgain:'correct1!'};
+  auth.signUp=async()=>({error:{status:422,code:'weak_password',message:'private provider detail'}});
+  const weak=await request('/auth/signup',{method:'POST',body});assert.equal(weak.status,400);const message=await weak.text();assert.match(message,/password rules/);assert.ok(!message.includes('private provider detail'));
+  auth.resend=async()=>({error:{status:429,code:'over_email_send_rate_limit'}});
+  const limited=await request('/auth/resend',{method:'POST',body:{email:body.email}});assert.equal(limited.status,429);assert.match(await limited.text(),/sending limit/);
+});
