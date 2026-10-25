@@ -29,6 +29,7 @@ async function sendUsername(address,username) {
 const app=createApp({db,authClient,origin,production,rateSecret:process.env.RATE_LIMIT_SECRET,sendUsername,
   trustProxy:process.env.TRUST_PROXY_HOPS ? Number(process.env.TRUST_PROXY_HOPS) : false});
 const dist=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../dist');
+app.get(['/about','/about/'],(req,res)=>res.sendFile(path.join(dist,'about/index.html')));
 app.use(express.static(dist,{index:false}));
 app.get('/{*path}',(req,res)=>res.sendFile(path.join(dist,'index.html')));
 app.listen(Number(process.env.PORT || 3001),'0.0.0.0',()=>console.log('Spiketail server ready.'));

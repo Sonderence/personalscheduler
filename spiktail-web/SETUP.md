@@ -64,6 +64,8 @@ Set `NODE_ENV=production`, an HTTPS `APP_ORIGIN`, and all server environment var
 
 ## Session and data behavior
 
+The public product overview is served at `/about` without account access. Its build, metadata, and screenshot workflow are documented in [Product overview](docs/PRODUCT_OVERVIEW.md). It uses the same hosting service and needs no new settings. Account access remains gated by the approved-email list.
+
 - Cookies contain 256-bit random session handles, are HttpOnly and SameSite=Strict, and in production use Secure plus the `__Host-` prefix. Only SHA-256 hashes are stored in PostgreSQL. Browser-session cookies may also disappear when a browser closes.
 - Every private request checks the server session. A locked database function rejects sessions at 36 hours since last recorded activity. Background polling does not extend them. Trusted browser interactions report activity at most once per 30 seconds; recorded inactivity has that granularity. Expiry does not depend on a browser timer or a paid Supabase inactivity setting.
 - Password changes require the current password; reset requires the emailed one-time recovery code. Every application session is revoked on any Auth password mutation, including native Auth API changes. Explicit logout revokes the current device's session immediately.

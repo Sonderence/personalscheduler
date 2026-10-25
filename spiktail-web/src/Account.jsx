@@ -81,7 +81,7 @@ export function Auth({onLogin}) {
     </form>
     <p className="auth-switch">{mode==='login' ? <>Don’t already have an account? {link('Sign up','signup')}</> : mode==='signup' ? <>Already have an account? {link('Sign in','login')}</> : link('Back to sign in','login')}</p>
     </>}
-  </div><LegalLinks /></main>;
+  </div><p className="auth-about"><a href="/about">Explore Spiketail · Product overview</a></p><LegalLinks /></main>;
 }
 export function Profile({account,onLogout,onName,theme,onTheme,history,hasUnsaved=false}) {
   const [mode,setMode]=useState('');

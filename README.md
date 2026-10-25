@@ -4,7 +4,7 @@
 
 Spiketail brings your calendar, daily tasks, and longer-term to-dos into one calm space. Plan the week, focus on today, and pick up where you left off on another device with your own private account.
 
-**[Open Spiketail](https://spiketailtasks.com)** · [Take a look](#a-week-at-a-glance) · [Themes](#a-theme-for-your-mood) · [Documentation](#documentation)
+**[Product overview](https://spiketailtasks.com/about)** · **[Beta sign in](https://spiketailtasks.com)** · [Take a look](#a-week-at-a-glance) · [Themes](#a-theme-for-your-mood) · [Documentation](#documentation)
 
 > **Private beta — approved access required.**
 > The live app is currently available by personal invitation. Your email must be on the approved list before you can sign up or sign in. Each account has its own calendar and tasks; an invitation does not grant access to anyone else’s data.
