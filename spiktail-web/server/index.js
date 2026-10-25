@@ -15,6 +15,8 @@ if(production && !origin.startsWith('https://')) throw new Error('Production req
 const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 const db=createClient(process.env.SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,options);
 const authClient=()=>createClient(process.env.SUPABASE_URL,process.env.SUPABASE_ANON_KEY,options);
+const accessConfig=await db.rpc('private_beta_enabled');
+if(accessConfig.error || typeof accessConfig.data !== 'boolean')throw new Error('Private-beta access configuration is unavailable. Apply supabase/migrations/202610250002_private_beta.sql before starting this server.');
 async function sendUsername(address,username) {
   const response=await fetch('https://api.resend.com/emails',{
     method:'POST',headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,'Content-Type':'application/json'},

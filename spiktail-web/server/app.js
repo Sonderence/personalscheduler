@@ -45,11 +45,22 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
       requireValue(rows?.length === 1,'Session expired. Please log in.',401);
       req.account = rows[0].user_id;
       req.sessionHash = hash(token);
+      // Also fail closed if the access migration/functions are unavailable.
+      const allowed=checked(await db.rpc('user_access_allowed',{p_user:req.account}));
+      if(allowed !== true){
+        checked(await db.from('app_sessions').delete().eq('user_id',req.account));
+        res.clearCookie(cookie,cookieOptions);
+        requireValue(false,betaMessage,401);
+      }
       next();
     } catch(e) { next(e); }
   }
   async function identity(identifier) {
     return checked(await db.rpc('login_identity',{p_identifier:identifier}))?.[0];
+  }
+  const betaMessage='Spiketail is in private beta. Only approved email addresses can access the app.';
+  async function approvedEmail(address) {
+    requireValue(checked(await db.rpc('email_access_allowed',{p_email:address})) === true,betaMessage,403);
   }
   function signupFailure(error,res) {
     const code=typeof error.code === 'string' && /^[a-z_]{1,80}$/.test(error.code) ? error.code : 'unknown_error';
@@ -69,6 +80,7 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
   }
   async function establish(user,res,req,version) {
     requireValue(user?.email_confirmed_at,'Confirm your email before logging in.',401);
+    requireValue(checked(await db.rpc('user_access_allowed',{p_user:user.id})) === true,betaMessage,403);
     if (req.cookies[cookie]) checked(await db.from('app_sessions').delete().eq('token_hash',hash(req.cookies[cookie])));
     const token = randomBytes(32).toString('hex');
     requireValue(checked(await db.rpc('establish_app_session',{p_hash:hash(token),p_user:user.id,p_version:version})), 'Account credentials changed. Please log in again.',401);
@@ -79,6 +91,7 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
   app.post('/api/auth/signup', async(req,res) => {
     await authRate(req);
     const input = signup(req.body);
+    await approvedEmail(input.email);
     const client = authClient();
     const {error} = await client.auth.signUp({email:input.email,password:input.password,options:{data:{name:input.name,username:input.username}}});
     // Do not reveal whether a username/email already exists. The DB unique constraint arbitrates races.
@@ -88,6 +101,7 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
   app.post('/api/auth/verify', async(req,res) => {
     await authRate(req);
     const address=email(req.body.email);
+    await approvedEmail(address);
     const profile=await identity(address);
     requireValue(typeof req.body.code === 'string' && /^\d{6,10}$/.test(req.body.code),'Enter the emailed code.');
     const {data,error}=await authClient().auth.verifyOtp({email:address,token:req.body.code,type:'signup'});
@@ -96,7 +110,9 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
   });
   app.post('/api/auth/resend', async(req,res) => {
     await authRate(req,4);
-    const result = await authClient().auth.resend({type:'signup',email:email(req.body.email)});
+    const address=email(req.body.email);
+    await approvedEmail(address);
+    const result = await authClient().auth.resend({type:'signup',email:address});
     if(result.error && !['user_not_found','email_not_confirmed'].includes(result.error.code)) return signupFailure(result.error,res);
     res.json({message:'If eligible, a new confirmation code has been sent.'});
   });
@@ -114,6 +130,7 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
   app.post('/api/auth/recover', async(req,res) => {
     await authRate(req,4);
     const address=email(req.body.email);
+    await approvedEmail(address);
     requireValue(['username','password'].includes(req.body.kind));
     if(req.body.kind === 'password') {
       const result=await authClient().auth.resetPasswordForEmail(address);
@@ -129,6 +146,7 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
   app.post('/api/auth/reset', async(req,res) => {
     await authRate(req,5);
     const address=email(req.body.email);
+    await approvedEmail(address);
     requireValue(passwordValid(req.body.password) && req.body.password === req.body.passwordAgain,'Passwords must match and meet all requirements.');
     requireValue(typeof req.body.code === 'string' && /^\d{6,10}$/.test(req.body.code),'Enter the emailed code.');
     const {data,error}=await authClient().auth.verifyOtp({email:address,token:req.body.code,type:'recovery'});
@@ -136,6 +154,11 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
     checked(await db.from('app_sessions').delete().eq('user_id',data.user.id));
     checked(await db.auth.admin.updateUserById(data.user.id,{password:req.body.password}));
     res.clearCookie(cookie,cookieOptions).json({message:'Password reset. Log in again on each device.'});
+  });
+  app.get('/api/auth/config',async(req,res) => {
+    const privateBeta=checked(await db.rpc('private_beta_enabled'));
+    requireValue(typeof privateBeta === 'boolean','Access configuration unavailable.',503);
+    res.json({privateBeta});
   });
   app.get('/api/account',session,async(req,res) => {
     const profile=checked(await db.from('profiles').select('name,username').eq('id',req.account).single());

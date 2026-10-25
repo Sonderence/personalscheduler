@@ -41,6 +41,7 @@ label input,label select{display:block;width:100%;padding:10px;margin-top:7px;ba
 .profile-menu{position:absolute;right:0;top:44px;min-width:240px;z-index:5;box-shadow:0 8px 30px #0008;}
 .profile-menu>button{display:block;width:100%;margin-top:10px;}
 .settings-title{font-size:16px;margin:18px 0 8px;}
+.beta-notice{font-size:12px;line-height:1.6;color:var(--text);background:var(--raised);border:1px solid var(--border);border-radius:8px;padding:12px;margin:20px 0;}
 .settings-gear{width:19px;height:19px;vertical-align:middle;margin-right:8px;}
 .danger{background:#b42332;color:#fff;border-color:#ffb5b5;}
 .danger:hover:not(:disabled){background:#941c28;}

@@ -2,6 +2,27 @@ import { test, expect } from '@playwright/test';
 import { THEMES } from '../../shared/validation.js';
 import { THEME_EVENT_COLOR } from '../../shared/calendar.js';
 
+test('private beta explains access restrictions and denied signup stays on the form',async({page},testInfo)=>{
+  await backend(page,{loggedIn:false});
+  await page.route('**/api/auth/config',route=>route.fulfill({contentType:'application/json',body:'{"privateBeta":true}'}));
+  await page.route('**/api/auth/signup',route=>route.fulfill({status:403,contentType:'application/json',body:'{"error":"Spiketail is in private beta. Only approved email addresses can access the app."}'}));
+  await page.goto('/');await expect(page.getByRole('note')).toContainText('Only approved email addresses');
+  await page.getByRole('button',{name:'Sign up',exact:true}).click();
+  for(const [label,value] of [['Name','Ada'],['Username','ada'],['Email','ada@example.com'],['Confirm email','ada@example.com'],['Password','correct1!'],['Confirm password','correct1!']])await page.getByLabel(label,{exact:true}).fill(value);
+  await page.getByRole('button',{name:'Continue',exact:true}).click();await expect(page.getByRole('alert')).toContainText('private beta');await expect(page.getByRole('heading',{name:'Create account',exact:true})).toBeVisible();
+  await page.setViewportSize({width:390,height:844});await page.screenshot({path:testInfo.outputPath('private-beta-mobile.png'),fullPage:true});
+});
+
+test('revoked approval ends access on the next calendar refresh and public mode hides the notice',async({page})=>{
+  await backend(page);await page.goto('/');await expect(page.getByRole('button',{name:'Ada ▾'})).toBeVisible();
+  await page.route('**/api/state',route=>route.fulfill({status:401,contentType:'application/json',body:'{"error":"Session expired. Please log in."}'}));
+  await page.route('**/api/auth/config',route=>route.fulfill({contentType:'application/json',body:'{"privateBeta":true}'}));
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await expect(page.getByRole('heading',{name:'Log in',exact:true})).toBeVisible();await expect(page.getByRole('note')).toBeVisible();
+  await page.route('**/api/auth/config',route=>route.fulfill({contentType:'application/json',body:'{"privateBeta":false}'}));
+  await page.route('**/api/account',route=>route.fulfill({status:401,contentType:'application/json',body:'{"error":"Please log in."}'}));
+  await page.reload();await expect(page.getByRole('heading',{name:'Log in',exact:true})).toBeVisible();await expect(page.getByRole('note')).toHaveCount(0);
+});
+
 test('policy pages are public, linked from account and calendar screens, and readable on mobile',async({page},testInfo)=>{
   let requests=0;await page.route('**/api/**',route=>{requests++;return route.fulfill({status:401,contentType:'application/json',body:'{"error":"Please log in."}'});});
   for(const [path,title] of [['/privacy','Privacy Policy'],['/terms','Terms of Use']]){

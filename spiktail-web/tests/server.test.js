@@ -8,12 +8,17 @@ const token='a'.repeat(64);
 const blank=()=>({events:[],tasks:[],history:[],theme:'Spiketail'});
 function fakeDb(){
   const tables={app_sessions:[{token_hash:hash(token),user_id:'A',last_active:Date.now()}],profiles:[{id:'A',name:'Ada',username:'ada'},{id:'B',name:'Bob',username:'bob'}],account_state:[{user_id:'A',revision:0,data:blank()},{user_id:'B',revision:0,data:{...blank(),theme:'Fire'}}]};
-  const db={tables,allowRate:true,auth:{admin:{getUserById:async id=>({data:{user:{id,email:`${id}@example.com`}}}),updateUserById:async()=>({data:{}})}},
+  const db={tables,allowRate:true,privateBeta:false,approved:new Set(),auth:{admin:{getUserById:async id=>({data:{user:{id,email:`${id}@example.com`}}}),updateUserById:async()=>({data:{}})}},
     async rpc(name,args){if(name==='take_rate')return {data:db.allowRate};if(name==='lookup_username_email')return {data:[]};
+      const allowed=address=>!db.privateBeta || db.approved.has(String(address).trim().toLowerCase());
+      if(name==='private_beta_enabled')return {data:db.privateBeta};
+      if(name==='email_access_allowed')return {data:allowed(args.p_email)};
+      if(name==='user_access_allowed')return {data:allowed(`${args.p_user}@example.com`)};
       if(name==='login_identity')return {data:[{id:'A',email:'A@example.com',credential_version:0}]};
       if(name==='establish_app_session'){tables.app_sessions.push({token_hash:args.p_hash,user_id:args.p_user,last_active:Date.now()});return {data:true};}
       const s=tables.app_sessions.find(s=>s.token_hash===args.p_hash);
       if(!s || s.last_active<=Date.now()-IDLE_MS)return {data:[]};
+      if(!allowed(`${s.user_id}@example.com`)){tables.app_sessions=tables.app_sessions.filter(row=>row.user_id!==s.user_id);return {data:[]};}
       if(args.p_touch)s.last_active=Date.now();return {data:[s]};},
     from(table){let filters=[];let operation='select',values;const q={
       select(){return q;},eq(k,v){filters.push([k,v]);return q;},update(v){operation='update';values=v;return q;},delete(){operation='delete';return q;},insert(v){operation='insert';values=v;return q;},
@@ -36,6 +41,40 @@ async function fixture(t,{production=false}={}){
   return {db,request,calls,emails,user,auth};
 }
 test('anonymous and expired cookies cannot read private data',async t=>{const {request,db}=await fixture(t);assert.equal((await request('/state',{cookie:false})).status,401);db.tables.app_sessions[0].last_active=Date.now()-IDLE_MS;assert.equal((await request('/state')).status,401);});
+test('private beta blocks unapproved signup and email recovery before calling providers',async t=>{
+  const {request,db,auth,emails}=await fixture(t);db.privateBeta=true;let providerCalls=0;
+  for(const key of ['signUp','resend','verifyOtp','resetPasswordForEmail'])auth[key]=async()=>{providerCalls++;return {data:{}};};
+  const body={name:'New',username:'newuser',email:'new@example.com',emailAgain:'new@example.com',password:'correct1!',passwordAgain:'correct1!',code:'123456'};
+  for(const [path,extra] of [['signup',{}],['verify',{}],['resend',{}],['reset',{}],['recover',{kind:'password'}],['recover',{kind:'username'}]]){
+    const response=await request(`/auth/${path}`,{method:'POST',body:{...body,...extra},cookie:false});assert.equal(response.status,403);assert.match(await response.text(),/private beta/);
+  }
+  assert.equal(providerCalls,0);assert.equal(emails.length,0);
+  assert.deepEqual(await (await request('/auth/config',{cookie:false})).json(),{privateBeta:true});
+});
+test('approved signup and verification preserve normal email confirmation flow',async t=>{
+  const {request,db,auth}=await fixture(t);db.privateBeta=true;db.approved.add('a@example.com');let sent;
+  auth.signUp=async input=>{sent=input;return {data:{}};};
+  assert.equal((await request('/auth/signup',{method:'POST',body:{name:'Ada',username:'ada',email:'A@EXAMPLE.COM',emailAgain:'a@example.com',password:'correct1!',passwordAgain:'correct1!'}})).status,200);assert.equal(sent.email,'a@example.com');
+  assert.equal((await request('/auth/verify',{method:'POST',body:{email:'a@example.com',code:'123456'}})).status,200);
+});
+test('approval is enforced for username and email login after credentials, without account enumeration',async t=>{
+  const {request,db}=await fixture(t);db.privateBeta=true;
+  for(const identifier of ['ada','A@example.com']){
+    const bad=await request('/auth/login',{method:'POST',body:{identifier,password:'wrong1!'}});assert.equal(bad.status,401);assert.ok(!(await bad.text()).includes('private beta'));
+    const denied=await request('/auth/login',{method:'POST',body:{identifier,password:'correct1!'}});assert.equal(denied.status,403);assert.equal(denied.headers.get('set-cookie'),null);
+  }
+  db.approved.add('a@example.com');assert.equal((await request('/auth/login',{method:'POST',body:{identifier:'ada',password:'correct1!'}})).status,200);
+});
+test('removing approval denies existing sessions on every private endpoint without altering account data',async t=>{
+  const {request,db}=await fixture(t);db.privateBeta=true;db.approved.add('a@example.com');assert.equal((await request('/state')).status,200);db.approved.clear();
+  for(const [path,method,body] of [['/account','GET'],['/state','GET'],['/state','PUT',{data:blank(),revision:0}],['/activity','POST',{}],['/account/name','PATCH',{name:'Changed'}],['/account/password','POST',{}],['/account','DELETE',{confirmation:'delete'}]])assert.equal((await request(path,{method,body})).status,401);
+  assert.equal(db.tables.account_state[0].revision,0);assert.equal(db.tables.profiles[0].name,'Ada');assert.equal(db.tables.app_sessions.length,0);
+});
+test('missing approval functions fail closed even if the old session function still accepts a cookie',async t=>{
+  const {request,db}=await fixture(t);const rpc=db.rpc;db.rpc=async(name,args)=>['private_beta_enabled','email_access_allowed','user_access_allowed'].includes(name) ? {error:{message:'missing function'}}:rpc(name,args);
+  for(const path of ['/account','/state','/auth/config'])assert.equal((await request(path)).status,503);
+  assert.equal((await request('/auth/login',{method:'POST',body:{identifier:'ada',password:'correct1!'}})).status,503);
+});
 test('account deletion requires a session, exact confirmation, trusted origin, and rate allowance',async t=>{
   const {request,db}=await fixture(t);let deleted=0;db.auth.admin.deleteUser=async()=>{deleted++;return {data:{}};};
   const remove=options=>request('/account',{method:'DELETE',body:{confirmation:'delete'},...options});

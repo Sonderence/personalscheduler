@@ -32,6 +32,8 @@ function ConfirmationCode({onChange,disabled}) {
   </div></fieldset>;
 }
 export function Auth({onLogin}) {
+  const [privateBeta,setPrivateBeta]=useState(false);
+  useEffect(()=>{let alive=true;api('/auth/config').then(result=>{if(alive)setPrivateBeta(result.privateBeta===true);}).catch(()=>{});return()=>{alive=false;};},[]);
   const [mode,setMode]=useState('login');
   const [fields,setFields]=useState({});
   const [message,setMessage]=useState('');
@@ -54,6 +56,7 @@ export function Auth({onLogin}) {
   const link=(label,next)=> <button className="text-link" type="button" disabled={busy} onClick={()=>changeMode(next)}>{label}</button>;
   async function resend(){setBusy(true);setError('');try{const r=await api('/auth/resend',{email:fields.email});setMessage(r.message);}catch(e){setError(e.message);}finally{setBusy(false);}}
   return <main className={`auth-shell ${mode==='verify' ? 'confirmation-shell':''}`}><div className="panel"><h1 className="brand"><SpiketailLogo /></h1><p className="muted auth-tagline">Calm the daily buzz. Your calendar and tasks, across your devices.</p>
+    {privateBeta && <p className="beta-notice" role="note">Private beta · Only approved email addresses can sign up or sign in.</p>}
     {mode==='verify' ? <>
       <svg className="confirmation-icon" viewBox="0 0 80 80" fill="none" aria-hidden="true"><path d="M12 29 40 9l28 20v36H12V29Z" stroke="currentColor" strokeWidth="2"/><path d="M22 16h36v32H22z" fill="var(--raised)" stroke="currentColor" strokeWidth="2"/><path d="m12 29 28 21 28-21M12 65l22-20m34 20L46 45" stroke="currentColor" strokeWidth="2"/><path d="M30 29h20M30 36h20" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/></svg>
       <h2 className="confirmation-title">Verify your email address to create your new account</h2>

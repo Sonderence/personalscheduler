@@ -18,6 +18,8 @@ References: [email templates](https://supabase.com/docs/guides/auth/auth-email-t
 
 After the initial migration, apply `supabase/migrations/202610250001_expanded_themes.sql` in the same SQL editor. Existing installations only need this new migration; do not rerun the initial migration. It adds Forest, Air, Metal, and Ice, renames saved Grass preferences to Spiketail, and preserves all events, tasks, and completion history. Restart the Node server and refresh the browser after applying it.
 
+Then apply `supabase/migrations/202610250002_private_beta.sql` as a new SQL query and add your own email to `public.approved_emails` before restarting the server. This version defaults to private beta with an empty approved list; existing users are not automatically approved. See [private-beta instructions](docs/PRIVATE_BETA.md) for exact add/remove queries, rollout order, and opening registration later. The list lives in Supabase, not frontend code or environment variables; no additional Auth-hook setup is needed.
+
 ## 2. Set server environment variables
 
 Copy `.env.example` to `.env` locally. Put the real values in the hosting provider's secret/environment settings for deployment. Do not paste private keys into chat, commit `.env`, or prefix any secret with `VITE_`.
