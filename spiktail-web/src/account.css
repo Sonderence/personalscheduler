@@ -91,6 +91,8 @@ meter{width:100%;accent-color:var(--accent);}
 .repeat-weekdays button.active{background:var(--accent);color:var(--on-accent);}
 .recurrence-settings .inline-check{margin:12px 0;}
 .series-scope .inline-check{margin:16px 0;}
+.add-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;vertical-align:middle;}
+.add-button .add-icon{width:1em;height:1em;display:block;flex:none;}
 .global-disclosure>summary{display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;list-style:none;}
 .global-disclosure>summary::-webkit-details-marker{display:none;}
 .global-disclosure>summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px;}

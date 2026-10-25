@@ -5,6 +5,7 @@ import { EVENT_COLORS, THEME_EVENT_COLOR, eventColor, defaultEventTime, eventSeg
 import { expandEvents, eventDetails, changeSeries, makeRecurrence, recurrenceEqual } from '../shared/recurrence';
 import { validateState } from '../shared/validation';
 import { RecurrenceSettings } from './RecurrenceSettings';
+import { AddLabel } from './AddLabel';
 
 function key(date) {
   return [
@@ -29,11 +30,11 @@ function formatTime(value) {
   return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
 }
 
-const TIME_OPTIONS = Array.from({ length: 96 }, (_, index) => {
+const TIME_OPTIONS = [...Array.from({ length: 96 }, (_, index) => {
   const hour = Math.floor(index / 4);
   const minute = (index % 4) * 15;
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-});
+}), '23:59'];
 
 function occurs(task, date) {
   if (date < task.date) return false;
@@ -449,6 +450,7 @@ export default function App({ data, setData, profile }) {
 
   function change(field, value) {
     setDialog((old) => {
+      if(field==='end' && value==='23:59')return {...old,end:value,endNextDay:false};
       if(field==='date' && old.type==='event' && old.recurrence){
         if(old.seriesId)return {...old,date:value};
         const r=old.recurrence,base=makeRecurrence(r.preset||'custom',value);
@@ -475,7 +477,7 @@ export default function App({ data, setData, profile }) {
           onChange={(event) => change(field, event.target.value)}
         >
           {choices.map((time) => (
-            <option key={time} value={time}>{formatTime(time)}</option>
+            <option key={time} value={time}>{formatTime(time)}{field==='end' && time==='23:59'?' (end of day)':''}</option>
           ))}
         </select>
       </label>
@@ -501,7 +503,7 @@ export default function App({ data, setData, profile }) {
           <p className="subtitle">Calm the daily buzz.</p>
         </div>
         <div className="row">
-          <button className="primary" onClick={() => open("event")}>＋ Create event</button>{profile}
+          <button className="primary add-button" onClick={() => open("event")}><AddLabel>Create event</AddLabel></button>{profile}
         </div>
       </header>
 
@@ -612,10 +614,10 @@ export default function App({ data, setData, profile }) {
                         {day.getDate()}
                       </button>
                       <button
-                        className="new-event"
+                        className="new-event add-button"
                         aria-label={`Add event on ${dayKey}`}
                         onClick={() => open("event", { date: dayKey })}
-                      ><span aria-hidden="true">＋</span><span className="event-label"> Event</span></button>
+                      ><AddLabel labelClassName="event-label">Event</AddLabel></button>
                     </div>
                     {visibleEvents
                       .filter((event) => eventSegment(event,dayKey))
@@ -636,7 +638,7 @@ export default function App({ data, setData, profile }) {
                             View all {dailyTasks(dayKey).length} tasks
                           </button>
                         )}
-                        <button className="add" onClick={() => open("task", { date: dayKey })}>＋ Task</button>
+                        <button className="add add-button" onClick={() => open("task", { date: dayKey })}><AddLabel>Task</AddLabel></button>
                       </>
                     )}
                   </div>
@@ -655,8 +657,8 @@ export default function App({ data, setData, profile }) {
                 Completed tasks stay on their original day.
               </p>
               {taskList(dailyTasks(date), date)}
-              <button className="add" onClick={() => open("task")}>
-                ＋ Add daily task
+              <button className="add add-button" onClick={() => open("task")}>
+                <AddLabel>Add daily task</AddLabel>
               </button>
             </section>
           </aside>
@@ -670,10 +672,10 @@ export default function App({ data, setData, profile }) {
               </p>
               {taskList(data.tasks.filter((task) => task.global), date)}
               <button
-                className="add"
+                className="add add-button"
                 onClick={() => open("task", { global: true })}
               >
-                ＋ Add global task
+                <AddLabel>Add global task</AddLabel>
               </button>
             </details>
           </aside>
