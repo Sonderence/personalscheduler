@@ -1,13 +1,12 @@
-import { useEffect, useState } from "react";
-
-const COLORS = {
-  Green: "#78bf98",
-  Blue: "#79a9e8",
-  Purple: "#b29add",
-  Orange: "#e4a16c",
-  Pink: "#df94b6",
-  Red: "#df8282",
-};
+import { SpiketailLogo } from "./SpiketailLogo";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { DatePicker } from './DatePicker';
+import { EVENT_COLORS, THEME_EVENT_COLOR, eventColor, defaultEventTime, eventSegment, nextDate } from '../shared/calendar';
+import { expandEvents, eventDetails, changeSeries, makeRecurrence, recurrenceEqual } from '../shared/recurrence';
+import { validateState } from '../shared/validation';
+import { RecurrenceSettings } from './RecurrenceSettings';
+import { AddLabel } from './AddLabel';
+import { LegalLinks } from './LegalLinks';
 
 function key(date) {
   return [
@@ -32,22 +31,11 @@ function formatTime(value) {
   return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
 }
 
-const TIME_OPTIONS = Array.from({ length: 96 }, (_, index) => {
+const TIME_OPTIONS = [...Array.from({ length: 96 }, (_, index) => {
   const hour = Math.floor(index / 4);
   const minute = (index % 4) * 15;
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-});
-
-function load() {
-  try {
-    return JSON.parse(localStorage.getItem("spiketail")) || {
-      events: [],
-      tasks: [],
-    };
-  } catch {
-    return { events: [], tasks: [] };
-  }
-}
+}), '23:59'];
 
 function occurs(task, date) {
   if (date < task.date) return false;
@@ -65,21 +53,21 @@ html, body, #root {
   max-width: none; text-align: left;
 }
 body {
-  display: block; background: #131314; color: #e5ece7;
+  display: block; background: var(--bg); color: var(--text);
   font: 14px "Segoe UI", sans-serif;
 }
 button, input, select, textarea { font: inherit; }
 button {
-  cursor: pointer; border: 1px solid #39473d;
+  cursor: pointer; border: 1px solid var(--border);
   border-radius: 8px; padding: 9px 13px;
-  background: #202923; color: #dcebe0;
+  background: var(--raised); color: var(--text);
 }
-button:hover { border-color: #a5d9bd; }
+button:hover { border-color: var(--accent); }
 button:focus-visible, input:focus, select:focus, textarea:focus {
-  outline: 2px solid #a5d9bd; outline-offset: 2px;
+  outline: 2px solid var(--accent); outline-offset: 2px;
 }
 .primary, button.active {
-  background: #a5d9bd; color: #183323; border-color: #a5d9bd;
+  background: var(--accent); color: var(--on-accent); border-color: var(--accent);
 }
 .app { max-width: 1700px; margin: auto; padding: 28px; }
 header, .toolbar, .row, .heading {
@@ -87,8 +75,8 @@ header, .toolbar, .row, .heading {
 }
 header, .toolbar, .heading { justify-content: space-between; }
 header { margin-bottom: 30px; flex-wrap: wrap; }
-.brand { color: #b5e1c6; font-size: 30px; font-weight: 650; }
-.subtitle, .muted { color: #91a798; font-size: 12px; }
+.brand { color: var(--accent); font-size: 30px; font-weight: 650; }
+.subtitle, .muted { color: var(--muted); font-size: 12px; }
 h1 { font-size: 26px; font-weight: 500; margin: 6px 0; }
 h2 { font-size: 18px; font-weight: 500; margin: 0; }
 .toolbar { flex-wrap: wrap; margin-bottom: 20px; }
@@ -96,45 +84,45 @@ h2 { font-size: 18px; font-weight: 500; margin: 0; }
 .layout { display: flex; align-items: flex-start; gap: 20px; }
 .calendar { flex: 1; min-width: 0; }
 .panel {
-  background: #1a211c; border: 1px solid #303d33;
+  background: var(--panel); border: 1px solid var(--border);
   border-radius: 12px; padding: 20px; margin-bottom: 18px;
 }
 aside { width: 280px; flex-shrink: 0; }
-.week { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); }
+.week { display: grid; grid-template-columns: repeat(7, minmax(125px,1fr)); overflow-x:auto; }
 .day-card {
-  border: 1px solid #303d33; background: #191e1a;
+  border: 1px solid var(--border); background: var(--card);
   min-height: 300px; padding: 10px; min-width: 0;
 }
-.day-name { color: #9db4a5; font-size: 11px; }
+.day-name { color: var(--muted); font-size: 11px; }
 .date-button { margin: 8px 0 14px; }
 .month { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); }
 .month .day-card { min-height: 130px; }
-.outside { opacity: .45; }
+.outside { opacity: 1; }
 .event {
   display: block; width: 100%; text-align: left;
   border: 0; border-left: 4px solid var(--event);
-  background: #29342e; color: var(--event);
+  background: var(--event-bg); color: var(--text);
   border-radius: 5px; padding: 8px; margin: 6px 0;
   overflow-wrap: anywhere;
 }
 .event small { display: block; margin-top: 5px; font-size: 10px; }
 .task {
   display: flex; align-items: flex-start; gap: 8px;
-  padding: 12px 0; border-bottom: 1px solid #303d33;
+  padding: 12px 0; border-bottom: 1px solid var(--border);
 }
-.task input { width: 17px; height: 17px; flex: none; accent-color: #a5d9bd; }
+.task input { width: 17px; height: 17px; flex: none; accent-color: var(--accent); }
 .task span { flex: 1; overflow-wrap: anywhere; }
-.task small { display: block; font-size: 10px; color: #91a798; }
-.task .done { text-decoration: line-through; color: #819688; }
+.task small { display: block; font-size: 10px; color: var(--muted); }
+.task .done { text-decoration: line-through; color: var(--muted); }
 .task button { padding: 0 5px; background: none; border: 0; }
-.add { margin-top: 12px; color: #b5e1c6; }
+.add { margin-top: 12px; color: var(--accent); }
 .timeline { height: 650px; overflow-y: auto; border-radius: 10px; }
 .timeline-inner { position: relative; height: 1440px; margin-left: 58px; }
 .hour {
   position: absolute; width: 100%; height: 60px;
-  border-top: 1px solid #303d33;
+  border-top: 1px solid var(--border);
 }
-.hour span { position: absolute; left: -56px; top: 3px; font-size: 10px; color: #91a798; }
+.hour span { position: absolute; left: -56px; top: 3px; font-size: 10px; color: var(--muted); }
 .hour button { width: 100%; height: 100%; border: 0; background: transparent; }
 .timed { position: absolute; margin: 0; overflow: hidden; }
 .backdrop {
@@ -143,20 +131,20 @@ aside { width: 280px; flex-shrink: 0; }
 }
 .dialog {
   width: 440px; max-height: 90vh; overflow-y: auto;
-  background: #1c251f; border: 1px solid #526b59;
+  background: var(--panel); border: 1px solid var(--border);
   border-radius: 14px; padding: 25px;
 }
-label { display: block; margin: 15px 0; color: #b7ccbe; font-size: 12px; }
+label { display: block; margin: 15px 0; color: var(--text); font-size: 12px; }
 label input, label select, label textarea {
   display: block; width: 100%; padding: 10px; margin-top: 7px;
-  background: #131b16; color: #e5ece7; border: 1px solid #45594b;
+  background: var(--bg); color: var(--text); border: 1px solid var(--border);
   border-radius: 6px; color-scheme: dark;
 }
 textarea { min-height: 90px; }
 .actions { justify-content: flex-end; margin-top: 22px; }
-a { color: #a5d9bd; overflow-wrap: anywhere; }
+a { color: var(--accent); overflow-wrap: anywhere; }
 .error { color: #f1a8a8; }
-footer { padding-top: 25px; color: #7f9788; font-size: 11px; }
+footer { padding-top: 25px; color: var(--muted); font-size: 11px; }
 @media(max-width: 900px) {
   .layout { flex-direction: column; }
   aside { width: 100%; }
@@ -186,20 +174,21 @@ html, body, #root {
 .global-sidebar { width: 224px; }
 .panel { padding: 16px; }
 .brand { display: flex; align-items: center; gap: 10px; }
-.dragonfly-logo { width: 38px; height: 38px; flex: none; }
 
 .day-top {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: 4px;
   margin: 8px 0 14px;
 }
 .day-top .date-button { margin: 0; }
+.day-top .new-event { margin-left: auto; }
 .new-event {
+  white-space: nowrap;
   font-size: 11px;
   padding: 6px;
-  color: #b5e1c6;
+  color: var(--accent);
   background: transparent;
   border-color: transparent;
 }
@@ -209,11 +198,11 @@ html, body, #root {
   font-size: 11px;
   border: 0;
   background: none;
-  color: #b5e1c6;
+  color: var(--accent);
   text-align: left;
 }
-.day-card.weekend { background: #202923; }
-.day-card.weekend.outside { background: #1b241e; }
+.day-card.weekend { background: var(--raised); }
+.day-card.weekend.outside { background: var(--panel); }
 
 .month .event {
   padding: 3px 6px;
@@ -254,13 +243,14 @@ html, body, #root {
 }
 @media (max-width: 550px) {
   .app { padding: 12px; }
-  .month .day-top { gap: 5px; }
-  .month .new-event { padding: 3px; font-size: 9px; }
+  .month .day-top { gap: 2px; flex-wrap:wrap; }
+  .month .date-button { padding:3px 4px; font-size:12px; }
+  .month .new-event { padding: 2px 1px; font-size: 9px; }
 }
 `;
 
-export default function App() {
-  const [data, setData] = useState(load);
+export default function App({ data, setData, profile }) {
+
   const [date, setDate] = useState(() => {
     const current = new Date();
     return key(move(current, -current.getDay()));
@@ -270,10 +260,12 @@ export default function App() {
   const [today, setToday] = useState(key(new Date()));
   const [dialog, setDialog] = useState(null);
   const [error, setError] = useState("");
+  const [seriesAction,setSeriesAction]=useState(null);
+  const timeline=useRef(null);
 
-  useEffect(() => {
-    localStorage.setItem("spiketail", JSON.stringify(data));
-  }, [data]);
+  useEffect(()=>{if(view==='day' && timeline.current)timeline.current.scrollTop=7*60;},[view,date]);
+
+
 
   useEffect(() => {
     function cleanup() {
@@ -298,7 +290,7 @@ export default function App() {
       clearInterval(timer);
       window.removeEventListener("focus", cleanup);
     };
-  }, []);
+  }, [setData]);
 
   const selected = fromKey(date);
   const weekStart = selected;
@@ -311,28 +303,34 @@ export default function App() {
       : view === "week"
         ? Array.from({ length: 7 }, (_, i) => move(weekStart, i))
         : [selected];
+  const rangeStart=key(dates[0]),rangeEnd=key(dates.at(-1));
+  const visibleEvents=useMemo(()=>expandEvents(data.events,rangeStart,rangeEnd),[data.events,rangeStart,rangeEnd]);
 
   function open(type, extra = {}) {
     setError("");
+    const times=defaultEventTime();
+    const initialDate=extra.date || date;
     setDialog({
       type,
       title: "",
-      date,
-      start: "09:00",
-      end: "10:00",
+      start: times.start,
+      end: times.end,
+      endNextDay:extra.id ? Boolean(extra.endNextDay) : times.endNextDay,
       description: "",
-      color: "Green",
+      color: THEME_EVENT_COLOR[data.theme] || 'Green',
       repeat: "none",
       global: false,
       ...extra,
+      date:type==='event' && !extra.id && !extra.start ? nextDate(initialDate,times.dateOffset) : initialDate,
+      original:extra.seriesId?eventDetails(extra):undefined,
     });
   }
 
   function save(event) {
     event.preventDefault();
     if (!dialog.title.trim()) return;
-    if (dialog.type === "event" && dialog.end <= dialog.start) {
-      setError("End time must be after start time.");
+    if (dialog.type === "event" && (dialog.endNextDay ? dialog.end>dialog.start : dialog.end<=dialog.start)) {
+      setError("Choose a positive duration of up to 24 hours. Select ‘Ends next day’ for an overnight event.");
       return;
     }
     if (dialog.type === "task" && !dialog.global && dialog.date < today) {
@@ -345,6 +343,15 @@ export default function App() {
       title: dialog.title.trim(),
       id: dialog.id || crypto.randomUUID(),
     };
+    if(dialog.type==='event'){
+      const clean={id:dialog.seriesId || item.id,type:'event',global:false,repeat:'none',...eventDetails(item),recurrence:dialog.recurrence || null,exceptions:{}};
+      if(dialog.seriesId){
+        const source=data.events.find(e=>e.id===dialog.seriesId);
+        const changed=!recurrenceEqual(source?.recurrence,clean.recurrence);
+        setSeriesAction({action:'save',seriesId:dialog.seriesId,originalDate:dialog.occurrenceDate,edited:clean,previous:dialog.original,scope:changed?'following':'this',recurrenceChanged:changed});
+      }else commitEvents(dialog.id?data.events.map(e=>e.id===dialog.id?clean:e):[...data.events,clean]);
+      return;
+    }
     setData((old) => ({
       ...old,
       [field]: dialog.id
@@ -353,6 +360,16 @@ export default function App() {
     }));
     setDialog(null);
   }
+
+  function commitEvents(events){
+    try{validateState({...data,events});setData(old=>({...old,events}));setDialog(null);setSeriesAction(null);setError('');}
+    catch(e){setError(e.message);}
+  }
+  function deleteEvent(){
+    if(dialog.seriesId){setError('');setSeriesAction({action:'delete',seriesId:dialog.seriesId,originalDate:dialog.occurrenceDate,scope:'this'});}
+    else{remove('events',dialog.id);setDialog(null);}
+  }
+  function applySeries(){try{commitEvents(changeSeries(data.events,seriesAction));}catch(e){setError(e.message);}}
 
   function remove(field, id) {
     setData((old) => ({
@@ -364,6 +381,9 @@ export default function App() {
   function toggle(task, day) {
     setData((old) => ({
       ...old,
+      history: (task.global ? !task.completedAt : !task.done?.[day])
+        ? [...old.history, { id: crypto.randomUUID(), taskId: task.id, title: task.title, date: task.global ? key(new Date()) : day, at: Date.now() }]
+        : old.history,
       tasks: old.tasks.map((entry) =>
         entry.id !== task.id
           ? entry
@@ -407,13 +427,15 @@ export default function App() {
     return (
       <button
         key={event.id}
+        data-occurrence-date={event.occurrenceDate || event.date}
+        data-series-id={event.seriesId}
         className={`event ${view === "day" ? "timed" : ""}`}
-        style={{ "--event": COLORS[event.color], ...style }}
+        style={{ "--event": eventColor(event.color), ...style }}
         onClick={() => open("event", event)}
       >
-        <strong>{event.title}</strong>
+        <strong>{event.recurrence && <span aria-label="Repeating event">↻ </span>}{event.title}</strong>
         {view !== "month" && (
-          <small>{formatTime(event.start)} – {formatTime(event.end)}</small>
+          <small>{formatTime(event.start)} – {formatTime(event.end)}{event.endNextDay ? ' (next day)':''}</small>
         )}
       </button>
     );
@@ -428,7 +450,16 @@ export default function App() {
   }
 
   function change(field, value) {
-    setDialog((old) => ({ ...old, [field]: value }));
+    setDialog((old) => {
+      if(field==='end' && value==='23:59')return {...old,end:value,endNextDay:false};
+      if(field==='date' && old.type==='event' && old.recurrence){
+        if(old.seriesId)return {...old,date:value};
+        const r=old.recurrence,base=makeRecurrence(r.preset||'custom',value);
+        const recurrence=r.preset && r.preset!=='custom'?{...base,end:r.end,until:r.until,count:r.count}:{...r,...(r.frequency==='yearly'?{month:base.month,monthDay:base.monthDay}:r.frequency==='monthly'?{monthDay:base.monthDay,weekday:base.weekday,ordinal:r.ordinal===-1?-1:Math.ceil(new Date(`${value}T12:00:00`).getDate()/7)}:{})};
+        return {...old,date:value,recurrence};
+      }
+      return {...old,[field]:value};
+    });
   }
 
   function timeField(label, field) {
@@ -441,19 +472,18 @@ export default function App() {
       <label>
         {label}
         <select
+          aria-label={label}
           required
           value={value}
           onChange={(event) => change(field, event.target.value)}
         >
           {choices.map((time) => (
-            <option key={time} value={time}>{formatTime(time)}</option>
+            <option key={time} value={time}>{formatTime(time)}{field==='end' && time==='23:59'?' (end of day)':''}</option>
           ))}
         </select>
       </label>
     );
   }
-
-  const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
   return (
     <div
@@ -467,52 +497,14 @@ export default function App() {
 >
       <style>{styles}</style>
       <header>
-        <div>
+        <div className="calendar-brand">
           <div className="brand">
-            <svg
-              className="dragonfly-logo"
-              viewBox="0 0 48 56"
-              fill="none"
-              aria-hidden="true"
-            >
-              <circle
-                cx="24"
-                cy="9"
-                r="2.5"
-                fill="currentColor"
-              />
-              <path
-                d="M24 13v36"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-              <path
-                d="M23 22C13 9 4 11 5 17c1 5 9 7 18 7
-                   M25 22C35 9 44 11 43 17c-1 5-9 7-18 7
-                   M23 27C13 21 7 25 9 29c2 4 8 4 14 0
-                   M25 27C35 21 41 25 39 29c-2 4-8 4-14 0"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M22 36h4M22 41h4M23 46h2"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
-            </svg>
-            Spiketail
+            <SpiketailLogo />
           </div>
           <p className="subtitle">Calm the daily buzz.</p>
         </div>
         <div className="row">
-          <button onClick={() => setGlobalOpen(!globalOpen)}>
-            {globalOpen ? "Hide" : "Show"} global tasks
-          </button>
-          <button className="primary" onClick={() => open("event")}>＋ Create event</button>
+          <button className="primary add-button" onClick={() => open("event")}><AddLabel>Create event</AddLabel></button>{profile}
         </div>
       </header>
 
@@ -550,7 +542,7 @@ export default function App() {
                 onClick={() => setDate(key(move(selected, 7)))}
               >Next week</button>
             )}
-            <input aria-label="Choose date" type="date" value={date} onChange={(e) => setDate(e.target.value || today)} />
+            <DatePicker value={date} onChange={setDate}/>
           </div>
         </div>
         <div className="row">
@@ -578,7 +570,7 @@ export default function App() {
             <section className="panel">
               <h2>{selected.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</h2>
               <p className="muted">Click a time to add an event. Click an event to edit it.</p>
-              <div className="timeline">
+              <div className="timeline" ref={timeline}>
                 <div className="timeline-inner">
                   {Array.from({ length: 24 }, (_, hour) => (
                     <div className="hour" key={hour} style={{ top: hour * 60 }}>
@@ -587,19 +579,21 @@ export default function App() {
                         aria-label={`Add event at ${hour}:00`}
                         onClick={() => open("event", {
                           start: `${String(hour).padStart(2, "0")}:00`,
-                          end: hour === 23 ? "23:45" : `${String(hour + 1).padStart(2, "0")}:00`,
+                          end: `${String((hour + 1)%24).padStart(2, "0")}:00`,
+                          endNextDay: hour===23,
                         })}
                       />
                     </div>
                   ))}
-                  {data.events.filter((event) => event.date === date).map((event, index, list) =>
-                    eventButton(event, {
-                      top: minutes(event.start),
-                      height: Math.max(26, minutes(event.end) - minutes(event.start)),
+                  {visibleEvents.filter((event) => eventSegment(event,date)).map((event, index, list) => {
+                    const segment=eventSegment(event,date);
+                    return eventButton(event, {
+                      top: segment.start,
+                      height: Math.max(26, segment.end - segment.start),
                       left: `${index * 100 / list.length}%`,
                       width: `${100 / list.length}%`,
-                    })
-                  )}
+                    });
+                  })}
                 </div>
               </div>
             </section>
@@ -621,14 +615,14 @@ export default function App() {
                         {day.getDate()}
                       </button>
                       <button
-                        className="new-event"
+                        className="new-event add-button"
                         aria-label={`Add event on ${dayKey}`}
                         onClick={() => open("event", { date: dayKey })}
-                      >＋ Event</button>
+                      ><AddLabel labelClassName="event-label">Event</AddLabel></button>
                     </div>
-                    {data.events
-                      .filter((event) => event.date === dayKey)
-                      .sort((a, b) => a.start.localeCompare(b.start))
+                    {visibleEvents
+                      .filter((event) => eventSegment(event,dayKey))
+                      .sort((a, b) => eventSegment(a,dayKey).start-eventSegment(b,dayKey).start)
                       .map((event) => eventButton(event))}
                     {view === "week" && (
                       <>
@@ -645,7 +639,7 @@ export default function App() {
                             View all {dailyTasks(dayKey).length} tasks
                           </button>
                         )}
-                        <button className="add" onClick={() => open("task", { date: dayKey })}>＋ Task</button>
+                        <button className="add add-button" onClick={() => open("task", { date: dayKey })}><AddLabel>Task</AddLabel></button>
                       </>
                     )}
                   </div>
@@ -664,37 +658,35 @@ export default function App() {
                 Completed tasks stay on their original day.
               </p>
               {taskList(dailyTasks(date), date)}
-              <button className="add" onClick={() => open("task")}>
-                ＋ Add daily task
+              <button className="add add-button" onClick={() => open("task")}>
+                <AddLabel>Add daily task</AddLabel>
               </button>
             </section>
           </aside>
         )}
 
-        {globalOpen && (
           <aside className="global-sidebar">
-            <section className="panel">
-              <h2>Global tasks</h2>
+            <details className="panel global-disclosure" open={globalOpen} onToggle={e=>setGlobalOpen(e.currentTarget.open)}>
+              <summary aria-label={globalOpen?'Collapse global tasks':'Expand global tasks'}><h2>Global tasks</h2><span aria-hidden="true" className="disclosure-chevron">⌄</span></summary>
               <p className="muted">
                 No dates. No rush. Completed tasks clear after 24 hours.
               </p>
               {taskList(data.tasks.filter((task) => task.global), date)}
               <button
-                className="add"
+                className="add add-button"
                 onClick={() => open("task", { global: true })}
               >
-                ＋ Add global task
+                <AddLabel>Add global task</AddLabel>
               </button>
-            </section>
+            </details>
           </aside>
-        )}
       </div>
 
-      <footer>Saved in this browser · Device local time · No calendar integrations</footer>
+      <footer>Private account sync · Device local time · No calendar integrations<LegalLinks /></footer>
 
-      {dialog && (
+      {dialog && !seriesAction && (
         <div className="backdrop">
-          <form className="dialog" onSubmit={save}>
+          <form className="dialog" role="dialog" aria-modal="true" aria-label={`${dialog.id ? "Edit" : "Add"} ${dialog.type}`} onSubmit={save}>
             <div className="heading">
               <h2>{dialog.id ? "Edit" : "Add"} {dialog.type}</h2>
               <button type="button" aria-label="Close" onClick={() => setDialog(null)}>×</button>
@@ -704,10 +696,10 @@ export default function App() {
               <input autoFocus required maxLength={200} value={dialog.title} onChange={(e) => change("title", e.target.value)} />
             </label>
             {!dialog.global && (
-              <label>
-                Date
-                <input required type="date" value={dialog.date} onChange={(e) => change("date", e.target.value)} />
-              </label>
+              <div className="date-field">
+                <span>Date</span>
+                <DatePicker label="Event or task date" value={dialog.date} onChange={value=>change('date',value)}/>
+              </div>
             )}
             {dialog.type === "event" ? (
               <>
@@ -715,6 +707,8 @@ export default function App() {
                   {timeField("Starts", "start")}
                   {timeField("Ends", "end")}
                 </div>
+                <label className="inline-check"><input type="checkbox" checked={Boolean(dialog.endNextDay)} onChange={e=>change('endNextDay',e.target.checked)}/>Ends next day</label>
+                <RecurrenceSettings date={dialog.date} value={dialog.recurrence} onChange={value=>change('recurrence',value)}/>
                 <label>
                   Description
                   <textarea value={dialog.description} onChange={(e) => change("description", e.target.value)} />
@@ -727,14 +721,15 @@ export default function App() {
                   <div className="color-control">
                     <span
                       className="color-swatch"
-                      style={{ background: COLORS[dialog.color] }}
+                      style={{ background: eventColor(dialog.color) }}
                       aria-hidden="true"
                     />
                     <select
+                      aria-label="Color"
                       value={dialog.color}
                       onChange={(e) => change("color", e.target.value)}
                     >
-                      {Object.keys(COLORS).map((color) => (
+                      {(Object.hasOwn(EVENT_COLORS,dialog.color) ? Object.keys(EVENT_COLORS) : [...Object.keys(EVENT_COLORS),dialog.color]).map((color) => (
                         <option key={color}>{color}</option>
                       ))}
                     </select>
@@ -755,6 +750,7 @@ export default function App() {
             <div className="row actions">
               {dialog.id && (
                 <button type="button" onClick={() => {
+                  if(dialog.type==='event'){deleteEvent();return;}
                   remove(dialog.type === "event" ? "events" : "tasks", dialog.id);
                   setDialog(null);
                 }}>Delete</button>
@@ -765,6 +761,14 @@ export default function App() {
           </form>
         </div>
       )}
+      {seriesAction && <div className="backdrop"><section className="dialog" role="dialog" aria-modal="true" aria-label={seriesAction.action==='delete'?'Delete repeating event':'Edit repeating event'}>
+        <div className="heading"><h2>{seriesAction.action==='delete'?'Delete repeating event':'Edit repeating event'}</h2><button aria-label="Close" onClick={()=>setSeriesAction(null)}>×</button></div>
+        <fieldset className="series-scope"><legend>Apply {seriesAction.action==='delete'?'deletion':'changes'} to</legend>{[['this','This event'],['following','This and following events'],['all','All events']].map(([scope,label])=><label className="inline-check" key={scope}><input type="radio" name="series-scope" checked={seriesAction.scope===scope} disabled={scope==='this' && seriesAction.recurrenceChanged} onChange={()=>setSeriesAction(old=>({...old,scope}))}/>{label}</label>)}</fieldset>
+        {seriesAction.recurrenceChanged && <p className="muted">Repeat changes apply to this and following events, or all events.</p>}
+        {seriesAction.action==='save' && seriesAction.scope!=='this' && (seriesAction.recurrenceChanged || seriesAction.edited.date!==seriesAction.previous.date) && <p className="muted">Changing the date or repeat schedule clears individual changes and cancellations for the affected part of the series.</p>}
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="row actions"><button onClick={()=>{setSeriesAction(null);setError('');}}>Cancel</button><button className="primary" onClick={applySeries}>{seriesAction.action==='delete'?'Delete':'Save'}</button></div>
+      </section></div>}
     </div>
   );
 }

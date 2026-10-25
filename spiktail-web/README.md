@@ -1,16 +1,11 @@
-# React + Vite
+# Spiketail
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React/Vite calendar and tasks with private Supabase account sync. The October 24 ZIP is the source baseline.
 
-Currently, two official plugins are available:
+See [SETUP.md](SETUP.md) for database migrations, server configuration, email templates, deployment, security behavior, and tests.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Requires Node 22+ and a same-origin Node backend. Keep all server keys outside frontend code.
 
-## React Compiler
+Public policy pages and account deletion: see [policy review notes](docs/POLICY_REVIEW.md) before public launch.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Private beta: apply the new access migration and approve your own email before restarting. See [approved-email setup](docs/PRIVATE_BETA.md).

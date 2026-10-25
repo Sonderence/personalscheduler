@@ -1,0 +1,87 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import App from './App';
+import { Auth, Profile } from './Account';
+import { api } from './api';
+import { normalizeLegacy, mergeImport } from '../shared/import';
+import './account.css';
+import { useDialogFocus } from './useDialogFocus';
+
+export default function Shell() {
+  useDialogFocus();
+  const [account,setAccount]=useState(null);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+  const [generation,setGeneration]=useState(0);
+  const login=useCallback(async()=>{const next=await api('/account');setAccount(next);setGeneration(n=>n+1);setError('');},[]);
+  useEffect(()=>{let alive=true;api('/account').then(a=>{if(alive)setAccount(a);}).catch(e=>{if(alive && e.status!==401)setError(e.message);}).finally(()=>{if(alive)setLoading(false);});
+    function expired(){setAccount(null);} window.addEventListener('session-expired',expired);
+    return()=>{alive=false;window.removeEventListener('session-expired',expired);};},[]);
+  useEffect(()=>{if(!account)document.documentElement.dataset.theme='Spiketail';},[account]);
+  if(loading)return <p className="auth-shell" role="status">Loading Spiketail…</p>;
+  if(error)return <main className="auth-shell"><p role="alert">{error}</p><button onClick={()=>window.location.reload()}>Retry</button></main>;
+  return account ? <CalendarAccount key={generation} account={account} onAccount={setAccount} onLogout={()=>setAccount(null)}/> : <Auth onLogin={login}/>;
+}
+function CalendarAccount({account,onAccount,onLogout}) {
+  const [data,setData]=useState(null);
+  const [status,setStatus]=useState('Loading calendar…');
+  const [savedData,setSavedData]=useState('');
+  const [conflict,setConflict]=useState(false);
+  const [retry,setRetry]=useState(0);
+  const [importMessage,setImportMessage]=useState('');
+  const [confirmSkipImport,setConfirmSkipImport]=useState(false);
+  const state=useRef({data:null,revision:0,saved:'',saving:false,conflict:false,alive:true,epoch:0});
+  const [hasLegacy,setHasLegacy]=useState(()=>{try{return Boolean(localStorage.getItem('spiketail'));}catch{return false;}});
+  const change=useCallback(update=>{
+    const s=state.current;
+    const next=typeof update==='function' ? update(s.data):update;
+    if(JSON.stringify(next)!==JSON.stringify(s.data)){s.data=next;setData(next);setStatus('Unsaved changes');}
+  },[]);
+  useEffect(()=>{
+    const s=state.current;s.alive=true;const epoch=++s.epoch;
+    const live=()=>s.alive && epoch===s.epoch;
+    async function refresh(){
+      if(s.saving || s.conflict || (s.data && JSON.stringify(s.data)!==s.saved))return;
+      try{const row=await api('/state');if(!live() || s.saving || s.conflict || (s.data && JSON.stringify(s.data)!==s.saved))return;
+        s.data=row.data;s.revision=row.revision;s.saved=JSON.stringify(row.data);setSavedData(s.saved);setData(row.data);setStatus('Synced');
+      }catch(e){if(live())setStatus(e.message);}
+    }
+    refresh();const timer=setInterval(refresh,10000);
+    window.addEventListener('focus',refresh);
+    return()=>{s.alive=false;clearInterval(timer);window.removeEventListener('focus',refresh);};
+  },[]);
+  useEffect(()=>{
+    const s=state.current;
+    if(!data || s.conflict || JSON.stringify(data)===s.saved)return;
+    const timer=setTimeout(async()=>{
+      if(s.saving)return;
+      s.saving=true;const sent=JSON.stringify(s.data);
+      try{const row=await api('/state',{data:JSON.parse(sent),revision:s.revision},'PUT');
+        if(!s.alive)return;s.revision=row.revision;s.saved=sent;setSavedData(sent);setStatus(sent===JSON.stringify(s.data)?'Synced':'Saving…');
+      }catch(e){if(s.alive){if(e.status===409){s.conflict=true;setConflict(true);}setStatus(e.message);}}
+      finally{s.saving=false;if(s.alive && s.saved===sent && JSON.stringify(s.data)!==sent)setRetry(n=>n+1);}
+    },700);
+    return()=>clearTimeout(timer);
+  },[data,retry]);
+  useEffect(()=>{if(data)document.documentElement.dataset.theme=data.theme;},[data]);
+  useEffect(()=>{
+    let last=0;
+    function active(e){if(!e.isTrusted || document.visibilityState!=='visible' || Date.now()-last<30000)return;
+      last=Date.now();api('/activity',{}).catch(err=>setStatus(err.message));}
+    for(const e of ['pointerdown','keydown','touchstart','wheel'])window.addEventListener(e,active,{passive:true});
+    return()=>{for(const e of ['pointerdown','keydown','touchstart','wheel'])window.removeEventListener(e,active);};
+  },[]);
+  useEffect(()=>{function leave(e){if(JSON.stringify(state.current.data)!==state.current.saved){e.preventDefault();e.returnValue='';}}
+    window.addEventListener('beforeunload',leave);return()=>window.removeEventListener('beforeunload',leave);},[]);
+  function download(){const url=URL.createObjectURL(new Blob([JSON.stringify(state.current.data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='spiketail-unsaved.json';a.click();URL.revokeObjectURL(url);}
+  async function resolve(keepLocal){try{const row=await api('/state');const s=state.current;s.revision=row.revision;s.saved=JSON.stringify(row.data);setSavedData(s.saved);s.conflict=false;setConflict(false);if(!keepLocal){s.data=row.data;setData(row.data);setStatus('Synced');}setRetry(n=>n+1);}catch(e){setStatus(e.message);}}
+  if(!data)return <main className="auth-shell"><p role="status">{status}</p><button onClick={()=>window.location.reload()}>Retry</button></main>;
+  const profile=<Profile account={account} onLogout={onLogout} onName={name=>onAccount({...account,name})} theme={data.theme} onTheme={theme=>change(old=>({...old,theme}))} history={data.history} hasUnsaved={JSON.stringify(data)!==savedData}/>;
+  return <>
+    <div className="sync-bar" role="status">{status}{status!=='Synced' && <><button onClick={download}>Download unsaved copy</button><button onClick={()=>setRetry(n=>n+1)}>Retry save</button></>}</div>
+    {conflict && <section className="sync-bar panel" role="alert"><p>Another device saved changes. Download your unsaved copy before choosing which version to keep.</p><button onClick={()=>resolve(false)}>Use cloud version</button><button onClick={()=>resolve(true)}>Replace cloud with this version</button></section>}
+    {hasLegacy && !data.importDismissed && <section className="sync-bar panel"><p>This browser has an older local calendar. Import it into @{account.username}? Existing account items with the same ID take priority.</p><button onClick={()=>{try{const imported=normalizeLegacy(JSON.parse(localStorage.getItem('spiketail')));change(old=>mergeImport(old,imported));setHasLegacy(false);setImportMessage('Browser data added. It will sync with your next save. The original browser copy is retained.');}catch(e){setImportMessage(e.message);}}}>Import browser data</button><button onClick={()=>setHasLegacy(false)}>Not now</button><button onClick={()=>setConfirmSkipImport(true)}>Don’t Import</button></section>}
+    {confirmSkipImport && <div className="backdrop"><section className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="skip-import-title" aria-describedby="skip-import-description"><div className="heading"><h2 id="skip-import-title">Stop asking to import?</h2><button aria-label="Close" onClick={()=>setConfirmSkipImport(false)}>×</button></div><p id="skip-import-description">If you choose Yes, this account will no longer be asked to import browser data, including on other devices. Nothing will be imported or deleted. Your existing browser data will remain on this browser.</p><div className="row actions"><button onClick={()=>setConfirmSkipImport(false)}>No, keep asking</button><button className="primary" onClick={()=>{change(old=>({...old,importDismissed:true}));setConfirmSkipImport(false);setImportMessage('Import prompts turned off for this account. Your browser data has not been changed.');}}>Yes, don’t ask again</button></div></section></div>}
+    {importMessage && <p className="sync-bar" role="status">{importMessage}</p>}
+    <App data={data} setData={change} profile={profile}/>
+  </>;
+}

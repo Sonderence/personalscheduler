@@ -1,0 +1,26 @@
+export const EVENT_COLORS = {
+  Green:'#A5D9BD', Red:'#FF6859', Brown:'#E0BB90', 'Lime green':'#C0EE63',
+  Lavender:'#E1C7FF', Silver:'#D5DCE5', Cyan:'#9DF4F0', 'Light blue':'#A3CCFF', Yellow:'#F2DB79'
+};
+export const LEGACY_EVENT_COLORS = { Blue:'#79a9e8', Purple:'#b29add', Orange:'#e4a16c', Pink:'#df94b6' };
+export const THEME_EVENT_COLOR = {
+  Grass:'Green',Spiketail:'Green',Fire:'Red',Earth:'Brown',Forest:'Lime green',
+  Air:'Lavender',Metal:'Silver',Ice:'Cyan',Water:'Light blue',Thunder:'Yellow'
+};
+export const eventColor = name => EVENT_COLORS[name] || LEGACY_EVENT_COLORS[name] || EVENT_COLORS.Green;
+export function dateKey(date){return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');}
+export function nextDate(value,days=1){const date=new Date(`${value}T12:00:00`);date.setDate(date.getDate()+days);return dateKey(date);}
+const formatMinutes=minutes=>`${String(Math.floor(minutes/60)%24).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`;
+export function defaultEventTime(now=new Date()){
+  const minutes=now.getHours()*60+now.getMinutes();
+  const floor=Math.floor(minutes/30)*30;
+  const elapsed=(minutes-floor)*60000+now.getSeconds()*1000+now.getMilliseconds();
+  const start=elapsed<=180000 ? floor : floor+30;
+  return {start:formatMinutes(start),end:formatMinutes(start+60),dateOffset:Math.floor(start/1440),endNextDay:Math.floor((start+60)/1440)>Math.floor(start/1440)};
+}
+const minutes=time=>Number(time.slice(0,2))*60+Number(time.slice(3));
+export function eventSegment(event,date){
+  if(event.date===date)return {start:minutes(event.start),end:event.endNextDay ? 1440 : minutes(event.end)};
+  if(event.endNextDay && nextDate(event.date)===date && minutes(event.end)>0)return {start:0,end:minutes(event.end)};
+  return null;
+}
