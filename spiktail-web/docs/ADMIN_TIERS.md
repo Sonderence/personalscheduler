@@ -62,7 +62,7 @@ An intentional ownership transfer or deletion requires project-administrator act
 
 Elements: Spiketail, Fire, Earth, Forest, Air, Metal, Ice, Water, Thunder.
 
-Fantasy: Fairy, Unicorn, Dragon, Phoenix, Golem, Goblin, Siren, Basilisk, Griffin. Griffin is the golden-yellow creature theme. Dragon uses a purple-to-ember gradient; Siren pairs teal-blue with coral. New events default to their theme's named accent color. Existing event colors remain valid when switching tiers.
+Fantasy: Fairy, Unicorn, Dragon, Phoenix, Golem, Goblin, Siren, Basilisk, Griffin. Griffin is the golden-yellow creature theme. Dragon uses a vertical gradient rising from ember at the bottom to purple at the top; Siren pairs teal-blue with coral. New events default to their theme's named accent color. Existing event colors remain valid when switching tiers.
 
 CSS tokens live in `src/account.css`. Regenerate card-preview tokens with `node scripts/theme-palettes.mjs` after changing a palette. Contrast tests require the preview tokens to match CSS and check all eighteen palettes plus Dragon gradient endpoints. These checks target WCAG AA text/control contrast and do not constitute a complete ADA or accessibility certification. The public overview and README continue to advertise the available nine-theme Free experience while Fantasy remains owner-only testing.
 

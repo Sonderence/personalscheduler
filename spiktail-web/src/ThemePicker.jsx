@@ -4,7 +4,7 @@ import { THEME_PALETTES } from '../shared/theme-palettes';
 function ThemeCard({name,selected,onSelect}){
   const p=THEME_PALETTES[name];
   const style=Object.fromEntries(Object.entries(p).map(([key,value])=>[`--tile-${key}`,value]));
-  if(name==='Dragon')style['--tile-gradient']='linear-gradient(125deg,#141020,#251b35 55%,#352318)';
+  if(name==='Dragon')style['--tile-gradient']='linear-gradient(to top,#352318,#251b35 45%,#141020)';
   if(name==='Siren')style['--tile-action']=p.secondary;
   function keys(e){
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
