@@ -3,6 +3,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { createHash, randomBytes, createHmac } from 'node:crypto';
 import { email, username, signup, passwordValid, text, requireValue, validateState } from '../shared/validation.js';
+import { validateTierPreferences } from '../shared/preferences.js';
 import { TIERS, themeAllowed } from '../shared/tiers.js';
 
 export const hash = value => createHash('sha256').update(value).digest('hex');
@@ -214,8 +215,10 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
   app.put('/api/state',session,async(req,res) => {
     const data=validateState(req.body.data);
     requireValue(Number.isSafeInteger(req.body.revision) && req.body.revision >= 0,'Invalid revision.');
-    if(!themeAllowed(data.theme,req.access.effectiveTier)){
-      const current=checked(await db.from('account_state').select('data,revision').eq('user_id',req.account).single());
+    const current=checked(await db.from('account_state').select('data,revision').eq('user_id',req.account).single());
+    validateTierPreferences(data,current.data,req.access.effectiveTier,requireValue);
+    const ownsCustom=req.access.effectiveTier==='pro' && data.customThemes?.some(t=>t.id===data.theme);
+    if(!ownsCustom && !themeAllowed(data.theme,req.access.effectiveTier)){
       // A Free preview can retain its owner's saved Fantasy preference without
       // displaying it or letting a Free account select a premium theme.
       requireValue(req.access.role==='admin' && current.data.theme===data.theme,'This theme requires Premium or Pro.',403);

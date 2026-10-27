@@ -13,6 +13,7 @@ test('owner identity, tier previews, and recovery remain separate in PostgreSQL'
   await migrate('202610240001_private_accounts.sql');await migrate('202610250001_expanded_themes.sql');
   await db.query("insert into auth.users values($1,'owner@example.com',$4,'hash',now()),($2,'friend@example.com',$5,'hash',now()),($3,'unconfirmed@example.com',$6,'hash',null)",[a,b,c,JSON.stringify({name:'Owner',username:'owner'}),JSON.stringify({name:'Friend',username:'friend',role:'admin',tier:'pro'}),JSON.stringify({name:'Pending',username:'pending'})]);
   await migrate('202610250002_private_beta.sql');await migrate('202610270001_admin_tiers.sql');
+  await migrate('202610270002_theme_preferences.sql');
   const access=async(id,preview=null)=>(await db.query('select public.account_access($1,$2) a',[id,preview])).rows[0].a;
   await t.test('owner assignment requires a confirmed existing UUID and never replaces an owner',async()=>{
     await assert.rejects(()=>db.query('select public.assign_admin_owner($1)',[c]),/confirmed account/);
@@ -57,5 +58,12 @@ test('owner identity, tier previews, and recovery remain separate in PostgreSQL'
   await t.test('all eighteen themes persist without losing events or history',async()=>{
     for(const theme of ALL_THEMES)await db.query("update public.account_state set data=jsonb_set(data,'{theme}',to_jsonb($1::text)) where user_id=$2",[theme,a]);
     assert.equal((await db.query('select data from public.account_state where user_id=$1',[a])).rows[0].data.theme,'Griffin');
+  });
+  await t.test('custom theme migration preserves legacy data and rejects missing references or excess themes',async()=>{
+    const custom={id:'custom:sample',name:'Sample',primary:'Metal',secondary:'Forest'};
+    const data={events:[],tasks:[],history:[],theme:custom.id,customThemes:[custom],preferences:{}};
+    await db.query('update public.account_state set data=$1 where user_id=$2',[JSON.stringify(data),a]);
+    assert.equal((await db.query('select data from public.account_state where user_id=$1',[a])).rows[0].data.theme,custom.id);
+    for(const bad of [{...data,theme:'custom:missing'},{...data,customThemes:[]},{...data,customThemes:Array(10).fill(custom)},{...data,customThemes:{}},{...data,preferences:[]}])await assert.rejects(()=>db.query('update public.account_state set data=$1 where user_id=$2',[JSON.stringify(bad),a]),/check constraint/);
   });
 });

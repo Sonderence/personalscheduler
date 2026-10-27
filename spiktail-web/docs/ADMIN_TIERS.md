@@ -1,6 +1,6 @@
 # Owner admin and tier previews
 
-The Free tier is the existing beta experience. Premium adds nine Fantasy themes and the visual theme picker; Pro currently has the same features as Premium. These are owner-only test experiences, not public subscriptions. There is no billing, checkout, user promotion, or paid upgrade API. Every other account, including newly approved beta testers, remains Free.
+The Free tier is the existing beta experience. Premium adds nine Fantasy themes and the visual theme picker; Pro adds up to nine custom themes and a favorites pool for randomization. Premium and Pro also support personalized event palettes and faster scheduled theme changes. These are owner-only test experiences, not public subscriptions. There is no billing, checkout, user promotion, or paid upgrade API. Every other account, including newly approved beta testers, remains Free.
 
 ## Apply before deploying this version
 
@@ -35,6 +35,8 @@ where lower(u.email)=lower('your-own-email@example.com');
 - A saved Fantasy theme is displayed as Spiketail during Free preview, without automatically overwriting the stored preference. Returning to Premium/Pro restores it. If you deliberately choose an Elements theme during Free preview, that becomes the new saved preference.
 - Theme preference still syncs across devices. Preview mode does not. A device with a Free preview may therefore display a fallback for a theme selected on another eligible session.
 - Other beta accounts keep the nine-theme dropdown. Owner Premium/Pro experiences use the 18-theme modal: Elements and Fantasy, with a Premium tag on Fantasy.
+
+See [Account and theme settings](THEME_SETTINGS.md) for the additional migration and settings behavior.
 
 ## Recovery and owner protections
 
