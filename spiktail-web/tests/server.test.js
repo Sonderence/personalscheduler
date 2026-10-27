@@ -42,6 +42,25 @@ async function fixture(t,{production=false}={}){
   return {db,request,calls,emails,user,auth};
 }
 test('anonymous and expired cookies cannot read private data',async t=>{const {request,db}=await fixture(t);assert.equal((await request('/state',{cookie:false})).status,401);db.tables.app_sessions[0].last_active=Date.now()-IDLE_MS;assert.equal((await request('/state')).status,401);});
+test('custom themes and preferences enforce tiers, preserve lower-tier previews and remain account isolated',async t=>{
+  const {request,db}=await fixture(t);const custom={id:'custom:mine',name:'My forest',primary:'Metal',secondary:'Forest'};
+  let revision=0;
+  const save=async data=>{const res=await request('/state',{method:'PUT',body:{data,revision}});if(res.ok)revision++;return res;};
+  const data={...blank(),theme:custom.id,customThemes:[custom]};
+  assert.equal((await save(data)).status,403);
+  db.owner='A';await request('/admin/preview',{method:'POST',body:{tier:'premium'}});
+  assert.equal((await save(data)).status,403);
+  await request('/admin/preview',{method:'POST',body:{tier:null}});assert.equal((await save(data)).status,200);
+  await request('/admin/preview',{method:'POST',body:{tier:'free'}});assert.equal((await save(data)).status,200);
+  assert.equal((await save({...data,customThemes:[]})).status,400);
+  assert.equal((await save({...data,customThemes:[{...custom,name:'Changed'}]})).status,403);
+  const random={enabled:true,interval:1,seed:'seed',startSlot:1,lastSlot:1,favorites:[]};
+  assert.equal((await save({...data,preferences:{random}})).status,403);
+  await request('/admin/preview',{method:'POST',body:{tier:'premium'}});
+  assert.equal((await save({...data,theme:'Spiketail',preferences:{random:{...random,favorites:['Fire','Ice']}}})).status,403);
+  assert.equal((await save({...data,theme:'Spiketail',preferences:{random}})).status,200);
+  assert.equal(db.tables.account_state[1].data.theme,'Fire');
+});
 test('admin preview is authenticated, owner-only, and cannot promote other users',async t=>{
   const {request,db}=await fixture(t);
   assert.equal((await request('/admin',{cookie:false})).status,401);

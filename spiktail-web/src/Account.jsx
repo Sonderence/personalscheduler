@@ -5,6 +5,7 @@ import { SpiketailLogo } from './SpiketailLogo';
 import { LegalLinks } from './LegalLinks';
 import { premiumTier } from '../shared/tiers';
 import { ThemePicker } from './ThemePicker';
+import { themeName } from '../shared/preferences';
 
 export function PasswordFields({fields,setFields,current=false}) {
   return <>{current && <label>Current password<input type="password" required autoComplete="current-password" maxLength={128} value={fields.currentPassword || ''} onChange={e=>setFields({...fields,currentPassword:e.target.value})}/></label>}
@@ -85,50 +86,40 @@ export function Auth({onLogin}) {
     </>}
   </div><p className="auth-about"><a href="/about">Explore Spiketail · Product overview</a></p><LegalLinks /></main>;
 }
-export function Profile({account,onLogout,onName,theme,onTheme,history,hasUnsaved=false}) {
-  const [mode,setMode]=useState('');
-  const [fields,setFields]=useState({});
-  const [error,setError]=useState('');
-  const [busy,setBusy]=useState(false);
-  const [open,setOpen]=useState(false);
-  const [settings,setSettings]=useState(false);
-  const profileRoot=useRef(null);
-  useEffect(()=>{
-    if(!open)return;
-    function outside(e){if(!profileRoot.current?.contains(e.target))setOpen(false);}
-    document.addEventListener('pointerdown',outside);document.addEventListener('focusin',outside);
-    return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('focusin',outside);};
-  },[open]);
-  useEffect(()=>{function escape(e){if(e.key==='Escape'){setMode('');setOpen(false);}}window.addEventListener('keydown',escape);return()=>window.removeEventListener('keydown',escape);},[]);
+export function AccountActions({account,onLogout,onName}) {
+  const [mode,setMode]=useState(''),[fields,setFields]=useState({}),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   async function submit(e){e.preventDefault();setBusy(true);setError('');try{
-    if(mode === 'name'){await api('/account/name',{name:fields.name},'PATCH');onName(fields.name.trim());setMode('');}
-    else if(mode === 'delete'){await api('/account',{confirmation:fields.confirmation},'DELETE');onLogout();}
+    if(mode==='name'){await api('/account/name',{name:fields.name},'PATCH');onName(fields.name.trim());setMode('');}
+    else if(mode==='delete'){await api('/account',{confirmation:fields.confirmation},'DELETE');onLogout();}
     else {await api('/account/password',fields);onLogout();}
   }catch(e){setError(e.message);}finally{setBusy(false);}}
-  return <div className="profile" ref={profileRoot}><button aria-expanded={open} onClick={()=>{setOpen(!open);setSettings(false);setError('');}}>{account.name} ▾</button>
+  function open(next){setMode(next);setFields(next==='name'?{name:account.name}:{confirmation:''});setError('');}
+  return <><div className="settings-action-row"><div><h3>Name</h3><p className="muted">{account.name}</p></div><button onClick={()=>open('name')}>Change name</button></div>
+    <div className="settings-action-row"><div><h3>Password</h3><p className="muted">Keep your account secure. Changing your password signs out all devices.</p></div><button onClick={()=>open('password')}>Change password</button></div>
+    <div className="settings-action-row"><div><h3>Delete account</h3><p className="muted">Permanently remove your account and synced data.</p></div>{account.role==='admin'?<p className="muted">Owner account protected from deletion.</p>:<button className="danger" onClick={()=>open('delete')}>Delete account</button>}</div>
+    {mode && <div className="backdrop"><section className="dialog" role="dialog" aria-modal="true" aria-label={mode==='delete'?'Delete account?':'Change '+mode}><button aria-label="Close" disabled={busy} onClick={()=>setMode('')}>×</button><form onSubmit={submit}>
+    <h2>{mode==='delete'?'Delete account?':'Change '+mode}</h2>
+    {mode==='name'?<label>Name<input autoFocus required maxLength={80} autoComplete="name" value={fields.name} onChange={e=>setFields({name:e.target.value})}/></label>:mode==='password'?<><PasswordFields fields={fields} setFields={setFields} current/><p className="muted">Changing your password logs out every device.</p></>:<><p>This permanently deletes your Spiketail account and its synced events, tasks, completion history, and preferences. You will be signed out on every device. This cannot be undone.</p><p className="muted">Older data stored separately in this browser is not deleted. Provider backups and security logs may remain for their retention periods.</p><label>Type delete to confirm<input autoComplete="off" autoCapitalize="none" spellCheck={false} required value={fields.confirmation} onChange={e=>setFields({confirmation:e.target.value})} disabled={busy}/></label></>}
+    {error && <p className="error" role="alert">{error}</p>}
+    {mode==='delete'?<div className="delete-actions"><button type="button" disabled={busy} onClick={()=>setMode('')}>No, keep account</button><button className="danger" disabled={busy||fields.confirmation!=='delete'}>{busy?'Deleting…':'Yes'}</button></div>:<button className="primary" disabled={busy}>Save</button>}
+    </form></section></div>}</>;
+}
+export function Profile({account,onLogout,theme,onTheme,history,hasUnsaved=false,onSettings,data,onData}) {
+  const [mode,setMode]=useState(''),[error,setError]=useState(''),[open,setOpen]=useState(false);
+  const profileRoot=useRef(null);
+  useEffect(()=>{if(!open)return;function outside(e){if(!profileRoot.current?.contains(e.target))setOpen(false);}document.addEventListener('pointerdown',outside);document.addEventListener('focusin',outside);return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('focusin',outside);};},[open]);
+  useEffect(()=>{function escape(e){if(e.key==='Escape'){setMode('');setOpen(false);}}window.addEventListener('keydown',escape);return()=>window.removeEventListener('keydown',escape);},[]);
+  return <div className="profile" ref={profileRoot}><button aria-expanded={open} onClick={()=>{setOpen(!open);setError('');}}>{account.name} ▾</button>
     {open && <section className="profile-menu panel" aria-label="Profile options"><p>@{account.username}</p>
-      {settings ? <>
-      <button onClick={()=>setSettings(false)}>← Back to profile</button>
-      <h2 className="settings-title">Account settings</h2>
-      <button onClick={()=>{setMode('name');setFields({name:account.name});setError('');setOpen(false);}}>Change name</button>
-      <button onClick={()=>{setMode('password');setFields({});setError('');setOpen(false);}}>Change password</button>
-      {account.role==='admin' ? <p className="muted owner-delete-protection">Owner account protected from deletion.</p> : <button className="danger delete-account" onClick={()=>{setMode('delete');setFields({confirmation:''});setError('');setOpen(false);}}>Delete account</button>}
-      </> : <>
-      <button onClick={()=>setSettings(true)}><svg className="settings-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m9 3-1 3-3 1-2 4 2 2v3l4 3 3-1 3 1 4-3v-3l2-2-2-4-3-1-1-3H9Z"/><circle cx="12" cy="11" r="3"/></svg>Account settings</button>
+      <button onClick={()=>{setOpen(false);onSettings();}}><svg className="settings-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m9 3-1 3-3 1-2 4 2 2v3l4 3 3-1 3 1 4-3v-3l2-2-2-4-3-1-1-3H9Z"/><circle cx="12" cy="11" r="3"/></svg>Account settings</button>
       {account.role==='admin' && <a className="admin-menu-link" href="/admin" onClick={e=>{if(hasUnsaved){e.preventDefault();setError('Wait for changes to sync or download them before opening Admin controls.');}}}>Admin controls <span aria-hidden="true">↗</span></a>}
-      {premiumTier(account.effectiveTier) ? <button onClick={()=>{setMode('themes');setOpen(false);}}>Choose theme <span className="muted">· {theme}</span></button> : <label>Theme<select aria-label="Theme" value={normalizeTheme(theme)} onChange={e=>onTheme(e.target.value)}>{THEMES.map(t=><option key={t}>{t}</option>)}</select></label>}
+      {premiumTier(account.effectiveTier)?<button onClick={()=>{setMode('themes');setOpen(false);}}>Choose theme <span className="muted">· {themeName(theme,data)}</span></button>:<label>Theme<select aria-label="Theme" value={normalizeTheme(theme)} onChange={e=>onTheme(e.target.value)}>{THEMES.map(t=><option key={t}>{t}</option>)}</select></label>}
       <button onClick={()=>{setMode('history');setOpen(false);}}>Completion history</button>
       {hasUnsaved && <p className="muted">Unsaved edits will be discarded. Download a copy before logging out.</p>}
-      <button onClick={async()=>{try{await api('/logout',{});onLogout();}catch(e){setError(e.message);}}}>{hasUnsaved ? 'Log out and discard unsaved changes':'Log out'}</button>
-      </>}
+      <button onClick={async()=>{try{await api('/logout',{});onLogout();}catch(e){setError(e.message);}}}>{hasUnsaved?'Log out and discard unsaved changes':'Log out'}</button>
       {error && <p className="error" role="alert">{error}</p>}
     </section>}
-    {mode==='themes' && <ThemePicker theme={theme} onTheme={onTheme} onClose={()=>setMode('')}/>}
-    {mode && mode!=='themes' && <div className="backdrop"><section className="dialog" role="dialog" aria-modal="true" aria-label={mode === 'history' ? 'Completion history':mode === 'delete' ? 'Delete account?':`Change ${mode}`}><button aria-label="Close" disabled={busy} onClick={()=>setMode('')}>×</button>
-      {mode === 'delete' ? <form onSubmit={submit}><h2>Delete account?</h2><p>This permanently deletes your Spiketail account and its synced events, tasks, completion history, and preferences. You will be signed out on every device. This cannot be undone.</p><p className="muted">Older data stored separately in this browser is not deleted. Provider backups and security logs may remain for their retention periods.</p><label>Type delete to confirm<input autoComplete="off" autoCapitalize="none" spellCheck={false} required value={fields.confirmation} onChange={e=>setFields({confirmation:e.target.value})} disabled={busy}/></label>{error && <p className="error" role="alert">{error}</p>}<div className="delete-actions"><button type="button" disabled={busy} onClick={()=>setMode('')}>No, keep account</button><button className="danger" disabled={busy || fields.confirmation !== 'delete'}>{busy?'Deleting…':'Yes'}</button></div></form> : mode === 'history' ? <><h2>Completion history</h2>{history.length ? <ul>{history.slice().reverse().map(h=><li key={h.id}>{h.title} · {h.date}</li>)}</ul>:<p>No completed tasks yet.</p>}</> : <form onSubmit={submit}><h2>Change {mode}</h2>
-        {mode === 'name' ? <label>Name<input autoFocus required maxLength={80} autoComplete="name" value={fields.name} onChange={e=>setFields({name:e.target.value})}/></label>:<PasswordFields fields={fields} setFields={setFields} current/>}
-        {mode === 'password' && <p className="muted">Changing your password logs out every device.</p>}
-        {error && <p className="error" role="alert">{error}</p>}<button className="primary" disabled={busy}>Save</button></form>}
-    </section></div>}
+    {mode==='themes' && <ThemePicker theme={theme} onTheme={onTheme} onClose={()=>setMode('')} tier={account.effectiveTier} data={data} onData={onData}/>}
+    {mode==='history' && <div className="backdrop"><section className="dialog" role="dialog" aria-modal="true" aria-label="Completion history"><button aria-label="Close" onClick={()=>setMode('')}>×</button><h2>Completion history</h2>{history.length?<ul>{history.slice().reverse().map(h=><li key={h.id}>{h.title} · {h.date}</li>)}</ul>:<p>No completed tasks yet.</p>}</section></div>}
   </div>;
 }

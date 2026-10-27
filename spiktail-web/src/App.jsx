@@ -1,12 +1,12 @@
 import { SpiketailLogo } from "./SpiketailLogo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DatePicker } from './DatePicker';
-import { EVENT_COLORS, THEME_EVENT_COLOR, eventColor, defaultEventTime, eventSegment, nextDate } from '../shared/calendar';
+import { eventColor, defaultEventTime, eventSegment, nextDate } from '../shared/calendar';
 import { expandEvents, eventDetails, changeSeries, makeRecurrence, recurrenceEqual } from '../shared/recurrence';
 import { validateState } from '../shared/validation';
 import { RecurrenceSettings } from './RecurrenceSettings';
 import { AddLabel } from './AddLabel';
-import { ELEMENT_THEMES, premiumTier } from '../shared/tiers';
+import { eventOptions, defaultColor } from '../shared/preferences';
 import { LegalLinks } from './LegalLinks';
 
 function key(date) {
@@ -252,7 +252,7 @@ html, body, #root {
 `;
 
 export default function App({ data, setData, profile, tier='free' }) {
-  const colorOptions=premiumTier(tier)?Object.keys(EVENT_COLORS):ELEMENT_THEMES.map(name=>THEME_EVENT_COLOR[name]);
+  const colorOptions=eventOptions(data,tier);
 
   const [date, setDate] = useState(() => {
     const current = new Date();
@@ -320,7 +320,7 @@ export default function App({ data, setData, profile, tier='free' }) {
       end: times.end,
       endNextDay:extra.id ? Boolean(extra.endNextDay) : times.endNextDay,
       description: "",
-      color: THEME_EVENT_COLOR[data.theme] || 'Green',
+      color: defaultColor(data),
       repeat: "none",
       global: false,
       ...extra,

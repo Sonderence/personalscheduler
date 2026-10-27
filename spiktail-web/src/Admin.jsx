@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from './api';
 import { SpiketailLogo } from './SpiketailLogo';
 
-const tiers=[['free','The original experience','9 Elements themes','Calendar, tasks, history, and private sync'],['premium','A new world of color','18 Elements + Fantasy themes','Visual theme gallery and all Free features'],['pro','Your owner default','Everything in Premium','No additional Pro-only features yet']];
+const tiers=[['free','The original experience','9 Elements themes','Calendar, tasks, history, and private sync'],['premium','A new world of color','18 Elements + Fantasy themes','Theme gallery, event palettes, and scheduled themes'],['pro','Your owner default','Everything in Premium','9 custom themes and a favorites rotation']];
 export function Admin({account,onAccount,onLogout}){
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[confirmed,setConfirmed]=useState(false);
   useEffect(()=>{let live=true;api('/admin').then(()=>{if(live)setConfirmed(true);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[]);
