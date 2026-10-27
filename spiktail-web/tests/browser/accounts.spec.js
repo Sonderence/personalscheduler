@@ -279,7 +279,11 @@ test.describe('calendar refinements',()=>{
     const picker=page.getByRole('dialog',{name:'Choose calendar date'});await expect(picker).toBeVisible();
     const selected=picker.locator('[aria-pressed="true"]');
     const colors=await selected.evaluate(el=>({background:getComputedStyle(el).backgroundColor,accent:getComputedStyle(document.querySelector('.brand svg')).fill}));expect(colors.background).toBe(colors.accent);
-    await selected.focus();await page.keyboard.press('ArrowRight');const next=await page.evaluate(()=>document.activeElement.getAttribute('data-date'));await page.keyboard.press('Enter');
+    const current=await selected.getAttribute('data-date');
+    const nextDate=new Date(current+'T12:00:00');nextDate.setDate(nextDate.getDate()+1);
+    const next=[nextDate.getFullYear(),String(nextDate.getMonth()+1).padStart(2,'0'),String(nextDate.getDate()).padStart(2,'0')].join('-');
+    await selected.focus();await page.keyboard.press('ArrowRight');
+    await expect(picker.locator(`[data-date="${next}"]`)).toBeFocused();await page.keyboard.press('Enter');
     await expect(picker).toHaveCount(0);await page.getByRole('button',{name:'Choose date',exact:true}).click();await expect(picker.locator('[aria-pressed="true"]')).toHaveAttribute('data-date',next);
     await page.screenshot({path:testInfo.outputPath('themed-date-picker.png'),fullPage:true});
     await page.keyboard.press('Escape');await expect(picker).toHaveCount(0);
