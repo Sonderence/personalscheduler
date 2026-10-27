@@ -4,7 +4,10 @@ import { Auth, Profile } from './Account';
 import { api } from './api';
 import { normalizeLegacy, mergeImport } from '../shared/import';
 import './account.css';
+import './tiers.css';
 import { useDialogFocus } from './useDialogFocus';
+import { Admin } from './Admin';
+import { visibleTheme } from '../shared/tiers';
 
 export default function Shell() {
   useDialogFocus();
@@ -19,6 +22,7 @@ export default function Shell() {
   useEffect(()=>{if(!account)document.documentElement.dataset.theme='Spiketail';},[account]);
   if(loading)return <p className="auth-shell" role="status">Loading Spiketail…</p>;
   if(error)return <main className="auth-shell"><p role="alert">{error}</p><button onClick={()=>window.location.reload()}>Retry</button></main>;
+  if(account && window.location.pathname.replace(/\/$/,'')==='/admin')return account.role==='admin' ? <Admin account={account} onAccount={setAccount} onLogout={()=>setAccount(null)}/> : <main className="auth-shell panel"><h1>Admin access required</h1><p>This page is available only to the owner account.</p><a href="/">Back to calendar</a></main>;
   return account ? <CalendarAccount key={generation} account={account} onAccount={setAccount} onLogout={()=>setAccount(null)}/> : <Auth onLogin={login}/>;
 }
 function CalendarAccount({account,onAccount,onLogout}) {
@@ -34,7 +38,7 @@ function CalendarAccount({account,onAccount,onLogout}) {
   const change=useCallback(update=>{
     const s=state.current;
     const next=typeof update==='function' ? update(s.data):update;
-    if(JSON.stringify(next)!==JSON.stringify(s.data)){s.data=next;setData(next);setStatus('Unsaved changes');}
+    if(JSON.stringify(next)!==JSON.stringify(s.data)){s.data=next;setData(next);setStatus(s.saving?'Saving…':JSON.stringify(next)===s.saved?'Synced':'Unsaved changes');}
   },[]);
   useEffect(()=>{
     const s=state.current;s.alive=true;const epoch=++s.epoch;
@@ -62,7 +66,8 @@ function CalendarAccount({account,onAccount,onLogout}) {
     },700);
     return()=>clearTimeout(timer);
   },[data,retry]);
-  useEffect(()=>{if(data)document.documentElement.dataset.theme=data.theme;},[data]);
+  const effectiveTheme=data?visibleTheme(data.theme,account.effectiveTier):'Spiketail';
+  useEffect(()=>{if(data)document.documentElement.dataset.theme=effectiveTheme;},[data,effectiveTheme]);
   useEffect(()=>{
     let last=0;
     function active(e){if(!e.isTrusted || document.visibilityState!=='visible' || Date.now()-last<30000)return;
@@ -75,13 +80,14 @@ function CalendarAccount({account,onAccount,onLogout}) {
   function download(){const url=URL.createObjectURL(new Blob([JSON.stringify(state.current.data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='spiketail-unsaved.json';a.click();URL.revokeObjectURL(url);}
   async function resolve(keepLocal){try{const row=await api('/state');const s=state.current;s.revision=row.revision;s.saved=JSON.stringify(row.data);setSavedData(s.saved);s.conflict=false;setConflict(false);if(!keepLocal){s.data=row.data;setData(row.data);setStatus('Synced');}setRetry(n=>n+1);}catch(e){setStatus(e.message);}}
   if(!data)return <main className="auth-shell"><p role="status">{status}</p><button onClick={()=>window.location.reload()}>Retry</button></main>;
-  const profile=<Profile account={account} onLogout={onLogout} onName={name=>onAccount({...account,name})} theme={data.theme} onTheme={theme=>change(old=>({...old,theme}))} history={data.history} hasUnsaved={JSON.stringify(data)!==savedData}/>;
+  const profile=<Profile account={account} onLogout={onLogout} onName={name=>onAccount({...account,name})} theme={effectiveTheme} onTheme={theme=>change(old=>({...old,theme}))} history={data.history} hasUnsaved={JSON.stringify(data)!==savedData}/>;
   return <>
     <div className="sync-bar" role="status">{status}{status!=='Synced' && <><button onClick={download}>Download unsaved copy</button><button onClick={()=>setRetry(n=>n+1)}>Retry save</button></>}</div>
+    {account.role==='admin' && <div className="tier-preview-bar"><span><strong>Admin</strong> · {account.previewTier?`Previewing ${account.effectiveTier}`:'Pro owner experience'}</span><a href="/admin">Admin controls · Return to Pro</a></div>}
     {conflict && <section className="sync-bar panel" role="alert"><p>Another device saved changes. Download your unsaved copy before choosing which version to keep.</p><button onClick={()=>resolve(false)}>Use cloud version</button><button onClick={()=>resolve(true)}>Replace cloud with this version</button></section>}
     {hasLegacy && !data.importDismissed && <section className="sync-bar panel"><p>This browser has an older local calendar. Import it into @{account.username}? Existing account items with the same ID take priority.</p><button onClick={()=>{try{const imported=normalizeLegacy(JSON.parse(localStorage.getItem('spiketail')));change(old=>mergeImport(old,imported));setHasLegacy(false);setImportMessage('Browser data added. It will sync with your next save. The original browser copy is retained.');}catch(e){setImportMessage(e.message);}}}>Import browser data</button><button onClick={()=>setHasLegacy(false)}>Not now</button><button onClick={()=>setConfirmSkipImport(true)}>Don’t Import</button></section>}
     {confirmSkipImport && <div className="backdrop"><section className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="skip-import-title" aria-describedby="skip-import-description"><div className="heading"><h2 id="skip-import-title">Stop asking to import?</h2><button aria-label="Close" onClick={()=>setConfirmSkipImport(false)}>×</button></div><p id="skip-import-description">If you choose Yes, this account will no longer be asked to import browser data, including on other devices. Nothing will be imported or deleted. Your existing browser data will remain on this browser.</p><div className="row actions"><button onClick={()=>setConfirmSkipImport(false)}>No, keep asking</button><button className="primary" onClick={()=>{change(old=>({...old,importDismissed:true}));setConfirmSkipImport(false);setImportMessage('Import prompts turned off for this account. Your browser data has not been changed.');}}>Yes, don’t ask again</button></div></section></div>}
     {importMessage && <p className="sync-bar" role="status">{importMessage}</p>}
-    <App data={data} setData={change} profile={profile}/>
+    <App data={{...data,theme:effectiveTheme}} setData={change} profile={profile} tier={account.effectiveTier}/>
   </>;
 }

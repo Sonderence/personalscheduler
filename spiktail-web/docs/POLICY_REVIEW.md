@@ -1,5 +1,7 @@
 # Policy and deletion review before public launch
 
+Owner administration adds a safety lock for the sole admin account: regular users retain in-app deletion, while owner deletion requires deliberate project-administrator action or verified transfer. Public policy wording reflects this exception. See [Owner admin and tier previews](ADMIN_TIERS.md) for assignment and recovery procedures.
+
 The public `/privacy` and `/terms` pages are in `src/LegalPage.jsx`, effective October 25, 2026. Links appear on authentication screens and in the calendar footer. Signup includes a notice linking both pages in a new tab so form entries are preserved. There is no contact or copyright footer.
 
 These are initial policy drafts based on the app's current implementation, not a determination of compliance in every jurisdiction. Before public launch, the operator should review them for the intended audience and applicable law, identify the actual operator and a privacy-request contact method, and check provider regions and backup/log retention against the actual hosting, Supabase, and Resend settings. Add those details to the policy when known; no identity, contact address, jurisdiction, or exact retention duration has been invented. Revisit these pages if analytics, advertising, payments, integrations, or data practices change. Material revisions may require additional notice or consent beyond updating these pages.

@@ -1,11 +1,14 @@
 export const EVENT_COLORS = {
   Green:'#A5D9BD', Red:'#FF6859', Brown:'#E0BB90', 'Lime green':'#C0EE63',
-  Lavender:'#E1C7FF', Silver:'#D5DCE5', Cyan:'#9DF4F0', 'Light blue':'#A3CCFF', Yellow:'#F2DB79'
+  Lavender:'#E1C7FF', Silver:'#D5DCE5', Cyan:'#9DF4F0', 'Light blue':'#A3CCFF', Yellow:'#F2DB79',
+  Rose:'#F3B9D3','Hot pink':'#FF93DC',Amethyst:'#D8ACFF',Coral:'#F49A98',Clay:'#F2B27C',
+  Olive:'#C9D77D',Teal:'#81E1CE',Ash:'#D0D7B5',Gold:'#F5DC65'
 };
 export const LEGACY_EVENT_COLORS = { Blue:'#79a9e8', Purple:'#b29add', Orange:'#e4a16c', Pink:'#df94b6' };
 export const THEME_EVENT_COLOR = {
   Grass:'Green',Spiketail:'Green',Fire:'Red',Earth:'Brown',Forest:'Lime green',
-  Air:'Lavender',Metal:'Silver',Ice:'Cyan',Water:'Light blue',Thunder:'Yellow'
+  Air:'Lavender',Metal:'Silver',Ice:'Cyan',Water:'Light blue',Thunder:'Yellow',
+  Fairy:'Rose',Unicorn:'Hot pink',Dragon:'Amethyst',Phoenix:'Coral',Golem:'Clay',Goblin:'Olive',Siren:'Teal',Basilisk:'Ash',Griffin:'Gold'
 };
 export const eventColor = name => EVENT_COLORS[name] || LEGACY_EVENT_COLORS[name] || EVENT_COLORS.Green;
 export function dateKey(date){return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');}

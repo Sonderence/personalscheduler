@@ -22,6 +22,8 @@ Then apply `supabase/migrations/202610250002_private_beta.sql` as a new SQL quer
 
 ## 2. Set server environment variables
 
+For owner admin controls and Fantasy theme testing, also apply `supabase/migrations/202610270001_admin_tiers.sql` and assign your confirmed account UUID before deploying this version. Follow [Owner admin and tier previews](docs/ADMIN_TIERS.md). This requires no new environment variable. Other beta accounts remain Free.
+
 Copy `.env.example` to `.env` locally. Put the real values in the hosting provider's secret/environment settings for deployment. Do not paste private keys into chat, commit `.env`, or prefix any secret with `VITE_`.
 
 | Variable | Purpose |

@@ -3,6 +3,8 @@ import { api } from './api';
 import { THEMES, normalizeTheme, passwordValid, strength } from '../shared/validation';
 import { SpiketailLogo } from './SpiketailLogo';
 import { LegalLinks } from './LegalLinks';
+import { premiumTier } from '../shared/tiers';
+import { ThemePicker } from './ThemePicker';
 
 export function PasswordFields({fields,setFields,current=false}) {
   return <>{current && <label>Current password<input type="password" required autoComplete="current-password" maxLength={128} value={fields.currentPassword || ''} onChange={e=>setFields({...fields,currentPassword:e.target.value})}/></label>}
@@ -110,17 +112,19 @@ export function Profile({account,onLogout,onName,theme,onTheme,history,hasUnsave
       <h2 className="settings-title">Account settings</h2>
       <button onClick={()=>{setMode('name');setFields({name:account.name});setError('');setOpen(false);}}>Change name</button>
       <button onClick={()=>{setMode('password');setFields({});setError('');setOpen(false);}}>Change password</button>
-      <button className="danger delete-account" onClick={()=>{setMode('delete');setFields({confirmation:''});setError('');setOpen(false);}}>Delete account</button>
+      {account.role==='admin' ? <p className="muted owner-delete-protection">Owner account protected from deletion.</p> : <button className="danger delete-account" onClick={()=>{setMode('delete');setFields({confirmation:''});setError('');setOpen(false);}}>Delete account</button>}
       </> : <>
       <button onClick={()=>setSettings(true)}><svg className="settings-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m9 3-1 3-3 1-2 4 2 2v3l4 3 3-1 3 1 4-3v-3l2-2-2-4-3-1-1-3H9Z"/><circle cx="12" cy="11" r="3"/></svg>Account settings</button>
-      <label>Theme<select aria-label="Theme" value={normalizeTheme(theme)} onChange={e=>onTheme(e.target.value)}>{THEMES.map(t=><option key={t}>{t}</option>)}</select></label>
+      {account.role==='admin' && <a className="admin-menu-link" href="/admin" onClick={e=>{if(hasUnsaved){e.preventDefault();setError('Wait for changes to sync or download them before opening Admin controls.');}}}>Admin controls <span aria-hidden="true">↗</span></a>}
+      {premiumTier(account.effectiveTier) ? <button onClick={()=>{setMode('themes');setOpen(false);}}>Choose theme <span className="muted">· {theme}</span></button> : <label>Theme<select aria-label="Theme" value={normalizeTheme(theme)} onChange={e=>onTheme(e.target.value)}>{THEMES.map(t=><option key={t}>{t}</option>)}</select></label>}
       <button onClick={()=>{setMode('history');setOpen(false);}}>Completion history</button>
       {hasUnsaved && <p className="muted">Unsaved edits will be discarded. Download a copy before logging out.</p>}
       <button onClick={async()=>{try{await api('/logout',{});onLogout();}catch(e){setError(e.message);}}}>{hasUnsaved ? 'Log out and discard unsaved changes':'Log out'}</button>
       </>}
       {error && <p className="error" role="alert">{error}</p>}
     </section>}
-    {mode && <div className="backdrop"><section className="dialog" role="dialog" aria-modal="true" aria-label={mode === 'history' ? 'Completion history':mode === 'delete' ? 'Delete account?':`Change ${mode}`}><button aria-label="Close" disabled={busy} onClick={()=>setMode('')}>×</button>
+    {mode==='themes' && <ThemePicker theme={theme} onTheme={onTheme} onClose={()=>setMode('')}/>}
+    {mode && mode!=='themes' && <div className="backdrop"><section className="dialog" role="dialog" aria-modal="true" aria-label={mode === 'history' ? 'Completion history':mode === 'delete' ? 'Delete account?':`Change ${mode}`}><button aria-label="Close" disabled={busy} onClick={()=>setMode('')}>×</button>
       {mode === 'delete' ? <form onSubmit={submit}><h2>Delete account?</h2><p>This permanently deletes your Spiketail account and its synced events, tasks, completion history, and preferences. You will be signed out on every device. This cannot be undone.</p><p className="muted">Older data stored separately in this browser is not deleted. Provider backups and security logs may remain for their retention periods.</p><label>Type delete to confirm<input autoComplete="off" autoCapitalize="none" spellCheck={false} required value={fields.confirmation} onChange={e=>setFields({confirmation:e.target.value})} disabled={busy}/></label>{error && <p className="error" role="alert">{error}</p>}<div className="delete-actions"><button type="button" disabled={busy} onClick={()=>setMode('')}>No, keep account</button><button className="danger" disabled={busy || fields.confirmation !== 'delete'}>{busy?'Deleting…':'Yes'}</button></div></form> : mode === 'history' ? <><h2>Completion history</h2>{history.length ? <ul>{history.slice().reverse().map(h=><li key={h.id}>{h.title} · {h.date}</li>)}</ul>:<p>No completed tasks yet.</p>}</> : <form onSubmit={submit}><h2>Change {mode}</h2>
         {mode === 'name' ? <label>Name<input autoFocus required maxLength={80} autoComplete="name" value={fields.name} onChange={e=>setFields({name:e.target.value})}/></label>:<PasswordFields fields={fields} setFields={setFields} current/>}
         {mode === 'password' && <p className="muted">Changing your password logs out every device.</p>}

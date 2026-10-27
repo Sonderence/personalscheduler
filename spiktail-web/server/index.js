@@ -17,6 +17,8 @@ const db=createClient(process.env.SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE
 const authClient=()=>createClient(process.env.SUPABASE_URL,process.env.SUPABASE_ANON_KEY,options);
 const accessConfig=await db.rpc('private_beta_enabled');
 if(accessConfig.error || typeof accessConfig.data !== 'boolean')throw new Error('Private-beta access configuration is unavailable. Apply supabase/migrations/202610250002_private_beta.sql before starting this server.');
+const tierConfig=await db.rpc('account_access',{p_user:'00000000-0000-0000-0000-000000000000',p_preview:null});
+if(tierConfig.error || tierConfig.data?.role!=='member')throw new Error('Tier configuration unavailable. Apply supabase/migrations/202610270001_admin_tiers.sql before starting this server.');
 async function sendUsername(address,username) {
   const response=await fetch('https://api.resend.com/emails',{
     method:'POST',headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,'Content-Type':'application/json'},

@@ -8,12 +8,13 @@ const token='a'.repeat(64);
 const blank=()=>({events:[],tasks:[],history:[],theme:'Spiketail'});
 function fakeDb(){
   const tables={app_sessions:[{token_hash:hash(token),user_id:'A',last_active:Date.now()}],profiles:[{id:'A',name:'Ada',username:'ada'},{id:'B',name:'Bob',username:'bob'}],account_state:[{user_id:'A',revision:0,data:blank()},{user_id:'B',revision:0,data:{...blank(),theme:'Fire'}}]};
-  const db={tables,allowRate:true,privateBeta:false,approved:new Set(),auth:{admin:{getUserById:async id=>({data:{user:{id,email:`${id}@example.com`}}}),updateUserById:async()=>({data:{}})}},
+  const db={tables,owner:null,allowRate:true,privateBeta:false,approved:new Set(),auth:{admin:{getUserById:async id=>({data:{user:{id,email:`${id}@example.com`}}}),updateUserById:async()=>({data:{}})}},
     async rpc(name,args){if(name==='take_rate')return {data:db.allowRate};if(name==='lookup_username_email')return {data:[]};
       const allowed=address=>!db.privateBeta || db.approved.has(String(address).trim().toLowerCase());
       if(name==='private_beta_enabled')return {data:db.privateBeta};
       if(name==='email_access_allowed')return {data:allowed(args.p_email)};
       if(name==='user_access_allowed')return {data:allowed(`${args.p_user}@example.com`)};
+      if(name==='account_access')return {data:args.p_user===db.owner ? {role:'admin',tier:'pro',effectiveTier:args.p_preview||'pro',previewTier:args.p_preview||null}:{role:'member',tier:'free',effectiveTier:'free',previewTier:null}};
       if(name==='login_identity')return {data:[{id:'A',email:'A@example.com',credential_version:0}]};
       if(name==='establish_app_session'){tables.app_sessions.push({token_hash:args.p_hash,user_id:args.p_user,last_active:Date.now()});return {data:true};}
       const s=tables.app_sessions.find(s=>s.token_hash===args.p_hash);
@@ -41,6 +42,51 @@ async function fixture(t,{production=false}={}){
   return {db,request,calls,emails,user,auth};
 }
 test('anonymous and expired cookies cannot read private data',async t=>{const {request,db}=await fixture(t);assert.equal((await request('/state',{cookie:false})).status,401);db.tables.app_sessions[0].last_active=Date.now()-IDLE_MS;assert.equal((await request('/state')).status,401);});
+test('admin preview is authenticated, owner-only, and cannot promote other users',async t=>{
+  const {request,db}=await fixture(t);
+  assert.equal((await request('/admin',{cookie:false})).status,401);
+  assert.equal((await request('/admin')).status,403);
+  assert.equal((await request('/admin/preview',{method:'POST',body:{tier:'pro',role:'admin',user_id:'B'}})).status,403);
+  db.owner='A';
+  for(const tier of ['free','premium','pro']){
+    const result=await request('/admin/preview',{method:'POST',body:{tier,user_id:'B'}});assert.equal(result.status,200);
+    assert.deepEqual(await result.json(),{role:'admin',tier:'pro',effectiveTier:tier,previewTier:tier});
+    assert.equal((await request('/admin')).status,200);
+  }
+  assert.equal((await request('/admin/preview',{method:'POST',body:{tier:'invalid'}})).status,400);
+  assert.equal((await request('/admin/preview',{method:'POST',body:{tier:null},requestOrigin:'https://evil.example'})).status,403);
+  assert.equal((await request('/admin/preview',{method:'POST',body:{tier:null}})).status,200);
+  assert.equal((await (await request('/account')).json()).effectiveTier,'pro');
+});
+test('Fantasy themes are server-gated while owner Free previews preserve an existing preference',async t=>{
+  const {request,db}=await fixture(t);
+  const save=(theme,revision)=>request('/state',{method:'PUT',body:{revision,data:{...blank(),theme}}});
+  assert.equal((await save('Dragon',0)).status,403);
+  db.owner='A';assert.equal((await save('Dragon',0)).status,200);
+  await request('/admin/preview',{method:'POST',body:{tier:'free'}});
+  assert.equal((await save('Dragon',1)).status,200);
+  assert.equal((await save('Fairy',2)).status,403);
+  assert.equal((await save('Spiketail',2)).status,200);
+  await request('/admin/preview',{method:'POST',body:{tier:'premium'}});
+  assert.equal((await save('Fairy',3)).status,200);
+  assert.equal(db.tables.account_state[1].data.theme,'Fire');
+});
+test('preview throttling cannot consume login limits or block Return to Pro',async t=>{
+  const {request,db}=await fixture(t);db.owner='A';const rpc=db.rpc;
+  db.rpc=async(name,args)=>name==='take_rate' && args.p_limit===60 ? {data:false}:rpc(name,args);
+  assert.equal((await request('/admin/preview',{method:'POST',body:{tier:'premium'}})).status,429);
+  assert.equal((await request('/admin/preview',{method:'POST',body:{tier:null}})).status,200);
+  assert.equal((await request('/auth/login',{method:'POST',body:{identifier:'ada',password:'correct1!'}})).status,200);
+});
+test('fresh login clears tier previews, owner deletion is protected, and missing tier data fails closed',async t=>{
+  const {request,db}=await fixture(t);db.owner='A';
+  await request('/admin/preview',{method:'POST',body:{tier:'free'}});
+  assert.equal((await request('/account',{method:'DELETE',body:{confirmation:'delete'}})).status,409);
+  const rpc=db.rpc;db.rpc=async(name,args)=>name==='account_access'?{error:{message:'missing'}}:rpc(name,args);
+  assert.equal((await request('/account')).status,503);db.rpc=rpc;
+  assert.equal((await request('/auth/login',{method:'POST',body:{identifier:'ada',password:'correct1!'}})).status,200);
+  assert.equal(db.tables.app_sessions.at(-1).preview_tier,undefined);
+});
 test('private beta blocks unapproved signup and email recovery before calling providers',async t=>{
   const {request,db,auth,emails}=await fixture(t);db.privateBeta=true;let providerCalls=0;
   for(const key of ['signUp','resend','verifyOtp','resetPasswordForEmail'])auth[key]=async()=>{providerCalls++;return {data:{}};};

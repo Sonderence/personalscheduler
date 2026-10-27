@@ -6,6 +6,7 @@ import { expandEvents, eventDetails, changeSeries, makeRecurrence, recurrenceEqu
 import { validateState } from '../shared/validation';
 import { RecurrenceSettings } from './RecurrenceSettings';
 import { AddLabel } from './AddLabel';
+import { ELEMENT_THEMES, premiumTier } from '../shared/tiers';
 import { LegalLinks } from './LegalLinks';
 
 function key(date) {
@@ -147,6 +148,7 @@ a { color: var(--accent); overflow-wrap: anywhere; }
 footer { padding-top: 25px; color: var(--muted); font-size: 11px; }
 @media(max-width: 900px) {
   .layout { flex-direction: column; }
+  .layout > .calendar { width:100%; }
   aside { width: 100%; }
   .week { overflow-x: auto; grid-template-columns: repeat(7, 150px); }
 }
@@ -249,7 +251,8 @@ html, body, #root {
 }
 `;
 
-export default function App({ data, setData, profile }) {
+export default function App({ data, setData, profile, tier='free' }) {
+  const colorOptions=premiumTier(tier)?Object.keys(EVENT_COLORS):ELEMENT_THEMES.map(name=>THEME_EVENT_COLOR[name]);
 
   const [date, setDate] = useState(() => {
     const current = new Date();
@@ -729,7 +732,7 @@ export default function App({ data, setData, profile }) {
                       value={dialog.color}
                       onChange={(e) => change("color", e.target.value)}
                     >
-                      {(Object.hasOwn(EVENT_COLORS,dialog.color) ? Object.keys(EVENT_COLORS) : [...Object.keys(EVENT_COLORS),dialog.color]).map((color) => (
+                      {(colorOptions.includes(dialog.color) ? colorOptions : [...colorOptions,dialog.color]).map((color) => (
                         <option key={color}>{color}</option>
                       ))}
                     </select>
