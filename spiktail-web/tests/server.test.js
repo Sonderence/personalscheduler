@@ -7,7 +7,7 @@ const origin='http://localhost:5173';
 const token='a'.repeat(64);
 const blank=()=>({events:[],tasks:[],history:[],theme:'Spiketail'});
 function fakeDb(){
-  const tables={app_sessions:[{token_hash:hash(token),user_id:'A',last_active:Date.now()}],profiles:[{id:'A',name:'Ada',username:'ada'},{id:'B',name:'Bob',username:'bob'}],account_state:[{user_id:'A',revision:0,data:blank()},{user_id:'B',revision:0,data:{...blank(),theme:'Fire'}}]};
+  const tables={daily_briefs:[],app_sessions:[{token_hash:hash(token),user_id:'A',last_active:Date.now()}],profiles:[{id:'A',name:'Ada',username:'ada'},{id:'B',name:'Bob',username:'bob'}],account_state:[{user_id:'A',revision:0,data:blank()},{user_id:'B',revision:0,data:{...blank(),theme:'Fire'}}]};
   const db={tables,owner:null,allowRate:true,privateBeta:false,approved:new Set(),auth:{admin:{getUserById:async id=>({data:{user:{id,email:`${id}@example.com`}}}),updateUserById:async()=>({data:{}})}},
     async rpc(name,args){if(name==='take_rate')return {data:db.allowRate};if(name==='lookup_username_email')return {data:[]};
       const allowed=address=>!db.privateBeta || db.approved.has(String(address).trim().toLowerCase());
@@ -15,6 +15,8 @@ function fakeDb(){
       if(name==='email_access_allowed')return {data:allowed(args.p_email)};
       if(name==='user_access_allowed')return {data:allowed(`${args.p_user}@example.com`)};
       if(name==='account_access')return {data:args.p_user===db.owner ? {role:'admin',tier:'pro',effectiveTier:args.p_preview||'pro',previewTier:args.p_preview||null}:{role:'member',tier:'free',effectiveTier:'free',previewTier:null}};
+      if(name==='claim_daily_brief'){const exists=tables.daily_briefs.some(r=>r.user_id===args.p_user&&r.day===args.p_day);if(!exists)tables.daily_briefs.push({user_id:args.p_user,day:args.p_day,status:'shown'});return {data:!exists};}
+      if(name==='daily_brief_metrics')return {data:{eligibleAccounts:db.owner?1:0}};
       if(name==='login_identity')return {data:[{id:'A',email:'A@example.com',credential_version:0}]};
       if(name==='establish_app_session'){tables.app_sessions.push({token_hash:args.p_hash,user_id:args.p_user,last_active:Date.now()});return {data:true};}
       const s=tables.app_sessions.find(s=>s.token_hash===args.p_hash);
@@ -32,11 +34,11 @@ function fakeDb(){
     };return q;}
   };return db;
 }
-async function fixture(t,{production=false}={}){
+async function fixture(t,{production=false,now}={}){
   const db=fakeDb();const calls=[];const user={id:'A',email_confirmed_at:'2026-10-24'};
   const auth={signInWithPassword:async input=>{calls.push(input);return input.password==='correct1!' ? {data:{user}}:{data:{},error:{status:400}};},verifyOtp:async input=>input.token==='123456' ? {data:{user}}:{data:{},error:{}},signUp:async()=>({data:{},error:null}),resetPasswordForEmail:async()=>({data:{}}),resend:async()=>({data:{}})};
   const emails=[];
-  const app=createApp({db,authClient:()=>({auth}),origin,production,rateSecret:'x'.repeat(32),sendUsername:async(address,username)=>{emails.push({address,username});}});
+  const app=createApp({db,authClient:()=>({auth}),origin,production,rateSecret:'x'.repeat(32),now,sendUsername:async(address,username)=>{emails.push({address,username});}});
   const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.on('listening',r));t.after(()=>new Promise(r=>server.close(r)));
   async function request(path,{method='GET',body,cookie=true,requestOrigin=origin}={}){return fetch(`http://127.0.0.1:${server.address().port}/api${path}`,{method,headers:{...(cookie?{Cookie:`${production?'__Host-spiketail':'spiketail'}=${token}`} : {}),Origin:requestOrigin,'Content-Type':'application/json'},body:body===undefined ? undefined:JSON.stringify(body)});}
   return {db,request,calls,emails,user,auth};
@@ -210,4 +212,29 @@ test('recurrence and exceptions synchronize privately and malformed repeat rules
   assert.equal((await request('/state',{method:'PUT',body:{revision:0,data:{...blank(),events:[event]}}})).status,200);
   const saved=await (await request('/state')).json();assert.equal(saved.data.events[0].exceptions['2026-10-27'].title,'Moved');assert.equal(db.tables.account_state[1].data.events.length,0);
   assert.equal((await request('/state',{method:'PUT',body:{revision:1,data:{...blank(),events:[{...event,recurrence:{...event.recurrence,interval:0}}]}}})).status,400);
+});
+
+test('daily reminder claims are tier-gated, account-isolated, once daily and do not renew sessions',async t=>{
+  let instant=new Date('2026-10-27T10:00:00Z');const {request,db}=await fixture(t,{now:()=>instant});
+  const body={timeZone:'America/Chicago',user_id:'B'};
+  assert.equal((await request('/brief/claim',{method:'POST',body,cookie:false})).status,401);
+  assert.equal((await request('/brief/claim',{method:'POST',body})).status,403);
+  assert.equal((await request('/admin/agenda-metrics')).status,403);
+  db.owner='A';const active=db.tables.app_sessions[0].last_active;
+  assert.deepEqual(await (await request('/brief/claim',{method:'POST',body})).json(),{day:'2026-10-27',show:true});
+  assert.equal((await (await request('/brief/claim',{method:'POST',body})).json()).show,false);
+  assert.equal(db.tables.daily_briefs[0].user_id,'A');assert.equal(db.tables.account_state[0].revision,0);
+  assert.equal((await request('/brief/action',{method:'POST',body:{...body,day:'2026-10-27',action:'dismissed'}})).status,200);
+  assert.equal((await (await request('/brief?timeZone=America%2FChicago')).json()).status,'dismissed');
+  assert.equal(db.tables.app_sessions[0].last_active,active);
+  assert.equal((await request('/brief/action',{method:'POST',body:{...body,day:'2026-10-26',action:'reviewed'}})).status,400);
+  assert.equal((await request('/brief/claim',{method:'POST',body:{timeZone:'bad'}})).status,400);
+  instant=new Date('2026-10-28T08:59:00Z');assert.equal((await (await request('/brief/claim',{method:'POST',body})).json()).show,false);
+  instant=new Date('2026-10-28T09:00:00Z');assert.equal((await (await request('/brief/claim',{method:'POST',body})).json()).show,true);
+  instant=new Date('2026-10-29T23:00:00Z');assert.equal((await (await request('/brief/claim',{method:'POST',body})).json()).show,false);
+  instant=new Date('2026-10-29T12:00:00Z');db.tables.account_state[0].data.preferences={agenda:{bannerEnabled:false}};
+  assert.equal((await (await request('/brief/claim',{method:'POST',body})).json()).show,false);
+  assert.equal((await request('/admin/agenda-metrics')).status,200);
+  await request('/admin/preview',{method:'POST',body:{tier:'free'}});
+  assert.equal((await request('/state',{method:'PUT',body:{revision:0,data:{...blank(),preferences:{agenda:{bannerEnabled:true}}}}})).status,403);
 });

@@ -7,10 +7,10 @@ import { premiumTier } from '../shared/tiers';
 import { EVENT_COLORS } from '../shared/calendar';
 import { availableThemes, themeName, DEFAULT_EVENT_COLORS, INTERVALS, localSlot } from '../shared/preferences';
 
-export function Settings({account,onLogout,onName,data,onData,theme,onTheme,onBack}){
-  const [section,setSection]=useState('account');
-  return <main className="settings-page"><header className="settings-header"><SpiketailLogo/><button onClick={onBack}>← Back to calendar</button></header><div className="settings-layout"><nav className="settings-nav" aria-label="Settings sections"><h1>Settings</h1><button aria-current={section==='account'?'page':undefined} onClick={()=>setSection('account')}>Account settings</button><button aria-current={section==='themes'?'page':undefined} onClick={()=>setSection('themes')}>Theme settings</button></nav>
-    <div className="settings-content">{section==='account'?<section className="panel"><p className="tier-eyebrow">YOUR ACCOUNT</p><h2>Account settings</h2><p className="muted">@{account.username}</p><AccountActions account={account} onLogout={onLogout} onName={onName}/></section>:<ThemeSettings account={account} data={data} onData={onData} theme={theme} onTheme={onTheme}/>}</div></div></main>;
+export function Settings({account,onLogout,onName,data,onData,theme,onTheme,onBack,initialSection='account'}){
+  const [section,setSection]=useState(initialSection);
+  return <main className="settings-page"><header className="settings-header"><SpiketailLogo/><button onClick={onBack}>← Back to calendar</button></header><div className="settings-layout"><nav className="settings-nav" aria-label="Settings sections"><h1>Settings</h1><button aria-current={section==='account'?'page':undefined} onClick={()=>setSection('account')}>Account settings</button><button aria-current={section==='themes'?'page':undefined} onClick={()=>setSection('themes')}>Theme settings</button><button aria-current={section==='notifications'?'page':undefined} onClick={()=>setSection('notifications')}>Notifications &amp; reminders</button></nav>
+    <div className="settings-content">{section==='account'?<section className="panel"><p className="tier-eyebrow">YOUR ACCOUNT</p><h2>Account settings</h2><p className="muted">@{account.username}</p><AccountActions account={account} onLogout={onLogout} onName={onName}/></section>:section==='notifications'?<NotificationSettings account={account} data={data} onData={onData}/>:<ThemeSettings account={account} data={data} onData={onData} theme={theme} onTheme={onTheme}/>}</div></div></main>;
 }
 function ThemeSettings({account,data,onData,theme,onTheme}){
   const tier=account.effectiveTier,paid=premiumTier(tier),themes=availableThemes(data,tier);
@@ -34,4 +34,9 @@ function ThemeSettings({account,data,onData,theme,onTheme}){
     </section>
     {tier==='pro' && <section className="panel" role="radiogroup" aria-label="Custom themes"><CustomThemes data={data} onData={onData} renderTheme={(t,i)=><ThemeCard initialFocus={i===0&&!theme.startsWith('custom:')} name={t.id} custom={t} selected={theme===t.id} onSelect={onTheme}/>}/></section>}
   </>;
+}
+
+function NotificationSettings({account,data,onData}){
+  const paid=premiumTier(account.effectiveTier);
+  return <section className="panel"><p className="tier-eyebrow">YOUR PREFERENCES</p><h2>Notifications &amp; reminders</h2><h3>Daily agenda</h3>{paid?<><label className="settings-toggle"><input type="checkbox" role="switch" checked={data.preferences?.agenda?.bannerEnabled!==false} onChange={e=>{const bannerEnabled=e.target.checked;onData(old=>({...old,preferences:{...old.preferences,agenda:{...old.preferences?.agenda,bannerEnabled}}}));}}/>Show daily agenda reminder banner</label><p className="muted">On your first eligible calendar visit between 4 AM and 6 PM local time, a quiet banner offers to open today’s Day view. It appears once per account per day, across devices.</p><p className="muted">Turning this off hides only the reminder banner. Your daily agenda remains available in Day view, where you can expand or collapse it.</p></>:<p className="muted">The daily agenda and its reminder banner are included with Premium and Pro.</p>}</section>;
 }

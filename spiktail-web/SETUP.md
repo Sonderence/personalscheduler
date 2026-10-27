@@ -26,6 +26,8 @@ For owner admin controls and Fantasy theme testing, also apply `supabase/migrati
 
 For account settings, custom themes and theme scheduling, also apply `supabase/migrations/202610270002_theme_preferences.sql` before deployment. See [Theme settings](docs/THEME_SETTINGS.md). No new environment variables are needed.
 
+For the paid Day view agenda and quiet reminder, also apply `supabase/migrations/202610270003_daily_agenda.sql` before deployment. See [Daily agenda rollout](docs/DAILY_AGENDA.md). No new environment variables are required.
+
 Copy `.env.example` to `.env` locally. Put the real values in the hosting provider's secret/environment settings for deployment. Do not paste private keys into chat, commit `.env`, or prefix any secret with `VITE_`.
 
 | Variable | Purpose |

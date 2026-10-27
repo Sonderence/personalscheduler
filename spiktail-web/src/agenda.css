@@ -1,0 +1,9 @@
+.daily-brief.panel{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px;}
+.daily-brief strong{font-weight:600;}.daily-brief p{margin:5px 0 0;}
+.daily-agenda h3{font-size:14px;font-weight:500;margin:22px 0 8px;}
+.daily-agenda .add-button{margin:0 0 12px;}
+.agenda-events{list-style:none;margin:0;padding:0;}
+.agenda-events li{display:grid;grid-template-columns:66px minmax(0,1fr);gap:10px;padding:10px 0;border-top:1px solid var(--border);font-size:12px;overflow-wrap:anywhere;}
+.agenda-event-time{color:var(--accent);}.agenda-events small{display:block;margin-top:4px;color:var(--muted);font-size:11px;}
+.agenda-metrics{margin-top:24px;}.agenda-metrics dl{display:grid;grid-template-columns:1fr auto;gap:10px;}.agenda-metrics dt,.agenda-metrics dd{margin:0;}.agenda-metrics dd{font-variant-numeric:tabular-nums;}
+@media(max-width:550px){.daily-brief.panel{flex-wrap:wrap;}.daily-brief .row{width:100%;justify-content:space-between;}}

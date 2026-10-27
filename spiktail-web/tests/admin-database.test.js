@@ -14,6 +14,7 @@ test('owner identity, tier previews, and recovery remain separate in PostgreSQL'
   await db.query("insert into auth.users values($1,'owner@example.com',$4,'hash',now()),($2,'friend@example.com',$5,'hash',now()),($3,'unconfirmed@example.com',$6,'hash',null)",[a,b,c,JSON.stringify({name:'Owner',username:'owner'}),JSON.stringify({name:'Friend',username:'friend',role:'admin',tier:'pro'}),JSON.stringify({name:'Pending',username:'pending'})]);
   await migrate('202610250002_private_beta.sql');await migrate('202610270001_admin_tiers.sql');
   await migrate('202610270002_theme_preferences.sql');
+  await migrate('202610270003_daily_agenda.sql');
   const access=async(id,preview=null)=>(await db.query('select public.account_access($1,$2) a',[id,preview])).rows[0].a;
   await t.test('owner assignment requires a confirmed existing UUID and never replaces an owner',async()=>{
     await assert.rejects(()=>db.query('select public.assign_admin_owner($1)',[c]),/confirmed account/);
@@ -65,5 +66,16 @@ test('owner identity, tier previews, and recovery remain separate in PostgreSQL'
     await db.query('update public.account_state set data=$1 where user_id=$2',[JSON.stringify(data),a]);
     assert.equal((await db.query('select data from public.account_state where user_id=$1',[a])).rows[0].data.theme,custom.id);
     for(const bad of [{...data,theme:'custom:missing'},{...data,customThemes:[]},{...data,customThemes:Array(10).fill(custom)},{...data,customThemes:{}},{...data,preferences:[]}])await assert.rejects(()=>db.query('update public.account_state set data=$1 where user_id=$2',[JSON.stringify(bad),a]),/check constraint/);
+  });
+  await t.test('reminder claims arbitrate devices, protect private rows and expose only aggregate metrics',async()=>{
+    const day=new Date().toISOString().slice(0,10);
+    const results=await Promise.all(Array.from({length:5},()=>db.query('select public.claim_daily_brief($1,$2) ok',[a,day])));
+    assert.equal(results.filter(r=>r.rows[0].ok).length,1);
+    const metrics=(await db.query('select public.daily_brief_metrics() metrics')).rows[0].metrics;
+    assert.equal(metrics.eligibleAccounts,1);assert.equal(metrics.enabledAccounts,1);assert.equal(metrics.shownDays,1);
+    await db.query("update public.account_state set data=jsonb_set(data,'{preferences}', $1) where user_id=$2",[JSON.stringify({agenda:{bannerEnabled:false}}),a]);
+    assert.equal((await db.query('select public.daily_brief_metrics() metrics')).rows[0].metrics.disabledAccounts,1);
+    for(const role of ['anon','authenticated']){await db.exec('set role '+role);for(const sql of ['select * from public.daily_briefs',"select public.claim_daily_brief('"+a+"','"+day+"')",'select public.daily_brief_metrics()'])await assert.rejects(()=>db.exec(sql),/permission denied/);await db.exec('reset role');}
+    await db.query('insert into public.daily_briefs(user_id,day) values($1,$2)',[b,day]);await db.query('delete from auth.users where id=$1',[b]);assert.equal((await db.query('select * from public.daily_briefs where user_id=$1',[b])).rows.length,0);
   });
 });

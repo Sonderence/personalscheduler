@@ -4,10 +4,11 @@ import cookieParser from 'cookie-parser';
 import { createHash, randomBytes, createHmac } from 'node:crypto';
 import { email, username, signup, passwordValid, text, requireValue, validateState } from '../shared/validation.js';
 import { validateTierPreferences } from '../shared/preferences.js';
-import { TIERS, themeAllowed } from '../shared/tiers.js';
+import { briefClock } from '../shared/agenda.js';
+import { TIERS, themeAllowed, premiumTier } from '../shared/tiers.js';
 
 export const hash = value => createHash('sha256').update(value).digest('hex');
-export function createApp({ db, authClient, origin, production = false, rateSecret, sendUsername, trustProxy = false }) {
+export function createApp({ db, authClient, origin, production = false, rateSecret, sendUsername, trustProxy = false, now = ()=>new Date() }) {
   const app = express();
   const cookie = production ? '__Host-spiketail' : 'spiketail';
   const cookieOptions = { httpOnly: true, secure: production, sameSite: 'strict', path: '/' };
@@ -179,6 +180,26 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
     requireValue(row,'Session expired. Please log in.',401);
     res.json(checked(await db.rpc('account_access',{p_user:req.account,p_preview:row.preview_tier})));
   });
+  function paid(req,res,next){try{requireValue(premiumTier(req.access.effectiveTier),'Daily agenda requires Premium or Pro.',403);next();}catch(e){next(e);}}
+  function clock(zone){try{return briefClock(zone,now());}catch{requireValue(false,'Choose a valid time zone.');}}
+  app.post('/api/brief/claim',session,paid,async(req,res)=>{
+    const local=clock(req.body.timeZone);
+    const current=checked(await db.from('account_state').select('data').eq('user_id',req.account).single());
+    if(!local.eligible || current.data.preferences?.agenda?.bannerEnabled===false)return res.json({day:local.day,show:false});
+    const show=checked(await db.rpc('claim_daily_brief',{p_user:req.account,p_day:local.day}));
+    res.json({day:local.day,show:show===true});
+  });
+  app.get('/api/brief',session,paid,async(req,res)=>{
+    const local=clock(req.query.timeZone);
+    const row=checked(await db.from('daily_briefs').select('status').eq('user_id',req.account).eq('day',local.day).maybeSingle());
+    res.json({day:local.day,status:row?.status||null});
+  });
+  app.post('/api/brief/action',session,paid,async(req,res)=>{
+    const local=clock(req.body.timeZone);requireValue(req.body.day===local.day&&['reviewed','dismissed'].includes(req.body.action),'Invalid reminder action.');
+    const row=checked(await db.from('daily_briefs').update({status:req.body.action}).eq('user_id',req.account).eq('day',local.day).select('status').maybeSingle());
+    requireValue(row,'This reminder is no longer available.',409);res.json({ok:true});
+  });
+  app.get('/api/admin/agenda-metrics',session,admin,async(req,res)=>res.json(checked(await db.rpc('daily_brief_metrics'))));
   app.post('/api/activity',session,(req,res) => res.json({ok:true}));
   app.post('/api/logout',session,async(req,res) => {
     checked(await db.from('app_sessions').delete().eq('token_hash',req.sessionHash));

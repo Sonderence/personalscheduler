@@ -32,8 +32,9 @@ export function validatePreferences(data,check){
   }
   check(ALL_THEMES.includes(data.theme==='Grass'?'Spiketail':data.theme)||ids.has(data.theme),'Invalid theme.');
   const p=data.preferences;if(p===undefined)return;
-  check(p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).every(k=>['eventColors','random'].includes(k)),'Invalid theme preferences.');
+  check(p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).every(k=>['eventColors','random','agenda'].includes(k)),'Invalid theme preferences.');
   if(p.eventColors!==undefined)check(Array.isArray(p.eventColors)&&p.eventColors.length>=1&&p.eventColors.length<=Object.keys(EVENT_COLORS).length&&new Set(p.eventColors).size===p.eventColors.length&&p.eventColors.every(c=>Object.values(THEME_EVENT_COLOR).includes(c)),'Choose between one and eighteen event colors.');
+  if(p.agenda!==undefined)check(p.agenda&&typeof p.agenda==='object'&&!Array.isArray(p.agenda)&&Object.keys(p.agenda).every(k=>['bannerEnabled','expanded'].includes(k))&&Object.values(p.agenda).every(v=>typeof v==='boolean'),'Invalid agenda preferences.');
   const r=p.random;
   if(r!==undefined){
     check(r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['enabled','interval','seed','startSlot','lastSlot','favorites'].includes(k))&&typeof r.enabled==='boolean'&&INTERVALS.includes(r.interval)&&typeof r.seed==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(r.seed)&&Number.isSafeInteger(r.startSlot)&&Number.isSafeInteger(r.lastSlot),'Invalid randomization settings.');
@@ -44,6 +45,7 @@ export function validateTierPreferences(next,current,tier,check){
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   if(tier!=='pro')check(same(customThemes(next),customThemes(current)),'Custom themes require Pro.',403);
   if(!premiumTier(tier))check(same(next.preferences?.eventColors,current.preferences?.eventColors),'Custom event palettes require Premium or Pro.',403);
+  if(!premiumTier(tier))check(same(next.preferences?.agenda,current.preferences?.agenda),'Daily agenda preferences require Premium or Pro.',403);
   const r=next.preferences?.random,old=current.preferences?.random;
   if(r){
     if(!premiumTier(tier))check(r.interval===24||r.interval===old?.interval,'Faster randomization requires Premium or Pro.',403);
