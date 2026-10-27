@@ -1,3 +1,8 @@
+import { DailyAgenda } from './DailyAgenda';
+import { DailyBrief } from './DailyBrief';
+import { agendaForDate } from '../shared/agenda';
+import { premiumTier } from '../shared/tiers';
+import './agenda.css';
 import { SpiketailLogo } from "./SpiketailLogo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DatePicker } from './DatePicker';
@@ -251,8 +256,9 @@ html, body, #root {
 }
 `;
 
-export default function App({ data, setData, profile, tier='free' }) {
+export default function App({ data, setData, profile, tier='free', onReminderSettings }) {
   const colorOptions=eventOptions(data,tier);
+  const paid=premiumTier(tier);
 
   const [date, setDate] = useState(() => {
     const current = new Date();
@@ -309,6 +315,9 @@ export default function App({ data, setData, profile, tier='free' }) {
         : [selected];
   const rangeStart=key(dates[0]),rangeEnd=key(dates.at(-1));
   const visibleEvents=useMemo(()=>expandEvents(data.events,rangeStart,rangeEnd),[data.events,rangeStart,rangeEnd]);
+
+  const dayAgenda=useMemo(()=>view==='day'&&paid?agendaForDate(data,date,today):null,[view,paid,data,date,today]);
+  function reviewToday(){setDate(key(new Date()));setView('day');setMonthOffset(0);}
 
   function open(type, extra = {}) {
     setError("");
@@ -513,6 +522,8 @@ export default function App({ data, setData, profile, tier='free' }) {
         </div>
       </header>
 
+      {paid && <DailyBrief data={data} onReview={reviewToday}/>}
+
       <div className="toolbar">
         <div>
           <h1>{selected.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</h1>
@@ -634,7 +645,7 @@ export default function App({ data, setData, profile, tier='free' }) {
                       .map((event) => eventButton(event))}
                     {view === "week" && (
                       <>
-                        <p className="muted">DAILY TASKS</p>
+                        <p className="muted">Today’s tasks</p>
                         {taskList(dailyTasks(dayKey).slice(0, 3), dayKey)}
                         {dailyTasks(dayKey).length > 3 && (
                           <button
@@ -647,7 +658,7 @@ export default function App({ data, setData, profile, tier='free' }) {
                             View all {dailyTasks(dayKey).length} tasks
                           </button>
                         )}
-                        <button className="add add-button" onClick={() => open("task", { date: dayKey })}><AddLabel>Task</AddLabel></button>
+                        <button className="add add-button" onClick={() => open("task", { date: dayKey })}><AddLabel>Add daily task</AddLabel></button>
                       </>
                     )}
                   </div>
@@ -657,10 +668,11 @@ export default function App({ data, setData, profile, tier='free' }) {
           )}
         </main>
 
-        {view === "day" && (
+        {view === 'day' && paid && <DailyAgenda day={date} agenda={dayAgenda} renderTasks={taskList} expanded={data.preferences?.agenda?.expanded!==false} onExpanded={expanded=>setData(old=>({...old,preferences:{...old.preferences,agenda:{...old.preferences?.agenda,expanded}}}))} onAddDaily={()=>open('task')} onAddGlobal={()=>open('task',{global:true})} onReminderSettings={onReminderSettings}/>}
+        {view === "day" && !paid && (
           <aside className="daily-sidebar">
             <section className="panel">
-              <h2>Daily tasks</h2>
+              <h2>Today’s tasks</h2>
               <p className="muted">
                 Unfinished tasks clear at midnight.
                 Completed tasks stay on their original day.
@@ -673,7 +685,7 @@ export default function App({ data, setData, profile, tier='free' }) {
           </aside>
         )}
 
-          <aside className="global-sidebar">
+          {!(view==='day'&&paid) && <aside className="global-sidebar">
             <details className="panel global-disclosure" open={globalOpen} onToggle={e=>setGlobalOpen(e.currentTarget.open)}>
               <summary aria-label={globalOpen?'Collapse global tasks':'Expand global tasks'}><h2>Global tasks</h2><svg aria-hidden="true" className="disclosure-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
               <p className="muted">
@@ -687,7 +699,7 @@ export default function App({ data, setData, profile, tier='free' }) {
                 <AddLabel>Add global task</AddLabel>
               </button>
             </details>
-          </aside>
+          </aside>}
       </div>
 
       <footer>Private account sync · Device local time · No calendar integrations<LegalLinks /></footer>

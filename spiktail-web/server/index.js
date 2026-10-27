@@ -21,6 +21,8 @@ const tierConfig=await db.rpc('account_access',{p_user:'00000000-0000-0000-0000-
 if(tierConfig.error || tierConfig.data?.role!=='member')throw new Error('Tier configuration unavailable. Apply supabase/migrations/202610270001_admin_tiers.sql before starting this server.');
 const themeConfig=await db.rpc('valid_theme_state',{p_data:{events:[],tasks:[],history:[],theme:'Spiketail'}});
 if(themeConfig.error || themeConfig.data!==true)throw new Error('Theme preferences configuration unavailable. Apply supabase/migrations/202610270002_theme_preferences.sql before starting this server.');
+const agendaConfig=await db.from('daily_briefs').select('user_id').limit(0);
+if(agendaConfig.error)throw new Error('Daily agenda configuration unavailable. Apply supabase/migrations/202610270003_daily_agenda.sql before starting this server.');
 async function sendUsername(address,username) {
   const response=await fetch('https://api.resend.com/emails',{
     method:'POST',headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,'Content-Type':'application/json'},
