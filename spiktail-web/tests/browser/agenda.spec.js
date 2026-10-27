@@ -25,14 +25,14 @@ async function fixture(page,c,{tier='pro',time='2026-10-27T10:15:00-05:00'}={}){
 test('quiet brief opens today’s paid Day view without moving other views or changing task behavior',async({page},testInfo)=>{
   const c=cloud();await fixture(page,c);await page.setViewportSize({width:1560,height:1100});await page.goto('/');
   const banner=page.getByRole('region',{name:'Daily agenda reminder'}); // section has an accessible name
-  await expect(banner).toContainText('2 events · 2 tasks');await expect(banner).not.toContainText('unfinished');await expect(page.locator('.global-sidebar')).toBeVisible();
+  await expect(banner).toContainText('2 events · 2 tasks');await expect(banner.locator('.daily-brief-dot')).toHaveCSS('opacity','1');await banner.hover();await expect(banner.locator('.daily-brief-dot')).toHaveCSS('opacity','0');await page.mouse.move(0,0);await expect(banner).not.toContainText('unfinished');await expect(page.locator('.global-sidebar')).toBeVisible();
   await page.screenshot({path:testInfo.outputPath('daily-brief-week.png'),fullPage:true});
   await page.getByRole('button',{name:'Next week',exact:true}).click();await banner.getByRole('button',{name:'Review my day',exact:true}).click();
   await expect(banner).toHaveCount(0);await expect(page.locator('.timeline')).toBeVisible();await expect(page.locator('.global-sidebar')).toHaveCount(0);
   const agenda=page.locator('.daily-agenda');await expect(agenda).toContainText('Tuesday, October 27');await expect(agenda).toContainText('2 events · 2 tasks');
   await expect(agenda.locator('.agenda-events li')).toHaveText([/Morning focus/,/Afternoon walk/]);
   const summary=agenda.locator('summary');await expect(summary).toHaveAttribute('aria-label','Collapse daily agenda');
-  const dailyAdd=agenda.getByRole('button',{name:'Add daily task',exact:true});const task=agenda.getByRole('checkbox',{name:'Complete Prepare project outline'});expect((await dailyAdd.boundingBox()).y).toBeLessThan((await task.boundingBox()).y);
+  expect((await page.locator('.agenda-sidebar').boundingBox()).width).toBeGreaterThan(320);const dailyAdd=agenda.getByRole('button',{name:'Add daily task',exact:true});await expect(dailyAdd).toHaveClass(/text-link/);await expect(agenda.locator('.agenda-section-heading').first()).toContainText('Today’s tasks');const task=agenda.getByRole('checkbox',{name:'Complete Prepare project outline'});expect((await dailyAdd.boundingBox()).y).toBeLessThan((await task.boundingBox()).y);
   await task.check();await expect(agenda).toContainText('2 events · 1 task');await expect.poll(()=>c.data.history.length).toBe(1);await task.uncheck();await expect(agenda).toContainText('2 events · 2 tasks');
   await expect(page.getByRole('status').first()).toHaveText('Synced');await page.screenshot({path:testInfo.outputPath('daily-agenda-day.png'),fullPage:true});
   await agenda.getByRole('button',{name:'Delete Plan the next idea'}).click();await expect.poll(()=>c.data.tasks.some(t=>t.id==='global')).toBe(false);

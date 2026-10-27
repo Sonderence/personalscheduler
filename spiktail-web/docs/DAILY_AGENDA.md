@@ -12,13 +12,13 @@
 - Premium and Pro Day view keep the existing timeline and replace the two task sidebar cards with one collapsible Daily agenda. Free Day view keeps its existing cards. Week and Month keep the Global Tasks card in its original location.
 - The agenda uses the selected calendar date. Earlier events remain in chronological order; overnight continuations are labeled. Events are informational here; the existing timeline still edits events.
 - Counts include incomplete dated tasks occurring on that date plus incomplete global tasks, without duplication. Text says “events” and “tasks,” with no urgency language or task-duration estimates. Completed rows remain available to uncheck.
-- Today’s tasks and Global tasks each have their summary and existing add button above their list. The existing completion/history and x-delete handlers are reused, including existing repeating-task deletion behavior. No new deletion scope, task timing, or Undo behavior is introduced.
+- Today’s tasks and Global tasks each have their summary above the list and a text-style add action beside the section title. The paid Day view agenda has a wider desktop sidebar; mobile stays full-width. The existing completion/history and x-delete handlers are reused, including existing repeating-task deletion behavior. No new deletion scope, task timing, or Undo behavior is introduced.
 - The expanded/collapsed preference syncs with the account. The Reminder settings link opens the Notifications & reminders section directly.
 - Week task headings and the Free Day task heading say Today’s tasks. Task creation buttons retain Add daily task wording.
 
 ## Reminder banner
 
-Automatic display is enabled by default for eligible accounts. It offers Review my day on the first eligible calendar entry from **4:00 AM inclusive to 6:00 PM exclusive**, in the device’s local time zone. Review opens **today’s** Day view; x dismisses the banner. Either is recorded independently of calendar revisions. The agenda itself is always available in Day view, including before 4 AM and after 6 PM.
+Automatic display is enabled by default for eligible accounts. A decorative accent dot disappears on banner hover without shifting content. It offers Review my day on the first eligible calendar entry from **4:00 AM inclusive to 6:00 PM exclusive**, in the device’s local time zone. Review opens **today’s** Day view; x dismisses the banner. Either is recorded independently of calendar revisions. The agenda itself is always available in Day view, including before 4 AM and after 6 PM.
 
 A server-side unique account/date claim prevents simultaneous devices from both introducing the reminder. Refresh/relogin does not introduce the same date again. A reminder already introduced is not reintroduced even if the user leaves without clicking it. The claim occurs only after calendar loading succeeds; brief endpoint failures leave the calendar usable. A lost network response after a successful server claim may suppress the banner for that day, while the Day view agenda remains accessible.
 
