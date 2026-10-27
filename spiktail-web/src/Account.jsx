@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
-import { THEMES, normalizeTheme, passwordValid, strength } from '../shared/validation';
+import { passwordValid, strength } from '../shared/validation';
 import { SpiketailLogo } from './SpiketailLogo';
 import { LegalLinks } from './LegalLinks';
-import { premiumTier } from '../shared/tiers';
 import { ThemePicker } from './ThemePicker';
 import { themeName } from '../shared/preferences';
 
@@ -113,7 +112,7 @@ export function Profile({account,onLogout,theme,onTheme,history,hasUnsaved=false
     {open && <section className="profile-menu panel" aria-label="Profile options"><p>@{account.username}</p>
       <button onClick={()=>{setOpen(false);onSettings();}}><svg className="settings-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m9 3-1 3-3 1-2 4 2 2v3l4 3 3-1 3 1 4-3v-3l2-2-2-4-3-1-1-3H9Z"/><circle cx="12" cy="11" r="3"/></svg>Account settings</button>
       {account.role==='admin' && <a className="admin-menu-link" href="/admin" onClick={e=>{if(hasUnsaved){e.preventDefault();setError('Wait for changes to sync or download them before opening Admin controls.');}}}>Admin controls <span aria-hidden="true">↗</span></a>}
-      {premiumTier(account.effectiveTier)?<button onClick={()=>{setMode('themes');setOpen(false);}}>Choose theme <span className="muted">· {themeName(theme,data)}</span></button>:<label>Theme<select aria-label="Theme" value={normalizeTheme(theme)} onChange={e=>onTheme(e.target.value)}>{THEMES.map(t=><option key={t}>{t}</option>)}</select></label>}
+      <button onClick={()=>{setMode('themes');setOpen(false);}}>Choose theme <span className="muted">· {themeName(theme,data)}</span></button>
       <button onClick={()=>{setMode('history');setOpen(false);}}>Completion history</button>
       {hasUnsaved && <p className="muted">Unsaved edits will be discarded. Download a copy before logging out.</p>}
       <button onClick={async()=>{try{await api('/logout',{});onLogout();}catch(e){setError(e.message);}}}>{hasUnsaved?'Log out and discard unsaved changes':'Log out'}</button>

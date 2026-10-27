@@ -35,8 +35,7 @@ test('owner can preview every tier, retains admin controls, and fresh login retu
   await page.setViewportSize({width:1440,height:1100});await page.screenshot({path:testInfo.outputPath('admin-pro.png'),fullPage:true});
   await page.getByRole('button',{name:/^Free /}).click();await expect(page.getByRole('button',{name:/^Free /})).toHaveAttribute('aria-pressed','true');expect(api.access().tier).toBe('pro');
   await page.getByRole('link',{name:'View calendar'}).click();await page.getByRole('button',{name:'Alex ▾'}).click();
-  await expect(page.getByRole('link',{name:'Admin controls',exact:false}).last()).toBeVisible();await expect(page.getByLabel('Theme',{exact:true}).locator('option')).toHaveCount(9);
-  await expect(page.getByRole('button',{name:/Choose theme/})).toHaveCount(0);
+  await expect(page.getByRole('link',{name:'Admin controls',exact:false}).last()).toBeVisible();await page.getByRole('button',{name:/Choose theme/}).click();await expect(page.getByRole('radio')).toHaveCount(9);await expect(page.getByRole('heading',{name:'Fantasy Premium'})).toHaveCount(0);await page.getByRole('button',{name:'Done',exact:true}).click();await page.getByRole('button',{name:'Alex ▾'}).click();
   await page.getByRole('link',{name:'Admin controls',exact:false}).last().click();await page.getByRole('button',{name:'Return to Pro'}).click();
   await expect(page.getByRole('button',{name:/^Pro /})).toHaveAttribute('aria-pressed','true');
   await page.getByRole('button',{name:/^Free /}).click();await page.getByRole('button',{name:'Log out',exact:true}).click();
@@ -73,8 +72,9 @@ test('a Free preview preserves its saved Fantasy preference and an owner cannot 
   api.setPreview(null);await page.reload();await expect(page.locator('html')).toHaveAttribute('data-theme','Dragon');expect(visibleTheme(api.data.theme,api.access().effectiveTier)).toBe('Dragon');
 });
 
-test('ordinary beta users stay Free and cannot open admin controls or Fantasy themes',async({page})=>{
+test('ordinary beta users stay Free and cannot open admin controls or Fantasy themes',async({page},testInfo)=>{
   await fixture(page,{owner:false});await page.goto('/');await page.getByRole('button',{name:'Jamie ▾'}).click();
-  await expect(page.getByRole('link',{name:/Admin controls/})).toHaveCount(0);await expect(page.getByLabel('Theme',{exact:true}).locator('option')).toHaveCount(9);
+  await expect(page.getByRole('link',{name:/Admin controls/})).toHaveCount(0);await page.getByRole('button',{name:/Choose theme/}).click();await expect(page.getByRole('radio')).toHaveCount(9);await expect(page.getByRole('heading',{name:'Fantasy Premium'})).toHaveCount(0);
+  await page.getByRole('dialog',{name:'Choose your atmosphere.'}).screenshot({path:testInfo.outputPath('free-theme-picker.png')});
   await page.goto('/admin');await expect(page.getByRole('heading',{name:'Admin access required'})).toBeVisible();await expect(page.getByRole('button',{name:'Return to Pro'})).toHaveCount(0);
 });

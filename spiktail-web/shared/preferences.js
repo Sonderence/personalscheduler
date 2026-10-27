@@ -1,8 +1,8 @@
 import { ALL_THEMES, ELEMENT_THEMES, premiumTier } from './tiers.js';
 import { THEME_PALETTES } from './theme-palettes.js';
-import { THEME_EVENT_COLOR } from './calendar.js';
+import { EVENT_COLORS, THEME_EVENT_COLOR } from './calendar.js';
 
-export const DEFAULT_EVENT_COLORS=[...ELEMENT_THEMES.map(t=>THEME_EVENT_COLOR[t]),'Gold','Clay'];
+export const DEFAULT_EVENT_COLORS=ELEMENT_THEMES.map(t=>THEME_EVENT_COLOR[t]);
 export const INTERVALS=[24,8,4,2,1];
 export const customId=id=>typeof id==='string' && /^custom:[a-zA-Z0-9_-]{1,64}$/.test(id);
 export const customThemes=data=>data.customThemes===undefined?[]:data.customThemes;
@@ -33,11 +33,11 @@ export function validatePreferences(data,check){
   check(ALL_THEMES.includes(data.theme==='Grass'?'Spiketail':data.theme)||ids.has(data.theme),'Invalid theme.');
   const p=data.preferences;if(p===undefined)return;
   check(p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).every(k=>['eventColors','random'].includes(k)),'Invalid theme preferences.');
-  if(p.eventColors!==undefined)check(Array.isArray(p.eventColors)&&p.eventColors.length===10&&new Set(p.eventColors).size===10&&p.eventColors.every(c=>Object.values(THEME_EVENT_COLOR).includes(c)),'Choose exactly ten event colors.');
+  if(p.eventColors!==undefined)check(Array.isArray(p.eventColors)&&p.eventColors.length>=1&&p.eventColors.length<=Object.keys(EVENT_COLORS).length&&new Set(p.eventColors).size===p.eventColors.length&&p.eventColors.every(c=>Object.values(THEME_EVENT_COLOR).includes(c)),'Choose between one and eighteen event colors.');
   const r=p.random;
   if(r!==undefined){
     check(r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['enabled','interval','seed','startSlot','lastSlot','favorites'].includes(k))&&typeof r.enabled==='boolean'&&INTERVALS.includes(r.interval)&&typeof r.seed==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(r.seed)&&Number.isSafeInteger(r.startSlot)&&Number.isSafeInteger(r.lastSlot),'Invalid randomization settings.');
-    check(Array.isArray(r.favorites)&&(r.favorites.length===0||r.favorites.length>=2&&r.favorites.length<=10)&&new Set(r.favorites).size===r.favorites.length&&r.favorites.every(id=>ALL_THEMES.includes(id)||ids.has(id)),'Choose two to ten favorite themes, or use all themes.');
+    check(Array.isArray(r.favorites)&&(r.favorites.length===0||r.favorites.length>=2&&r.favorites.length<=ALL_THEMES.length+list.length)&&new Set(r.favorites).size===r.favorites.length&&r.favorites.every(id=>ALL_THEMES.includes(id)||ids.has(id)),'Choose at least two available favorite themes, or use all themes.');
   }
 }
 export function validateTierPreferences(next,current,tier,check){
@@ -54,16 +54,16 @@ export function localSlot(date,interval){return Math.floor(Date.UTC(date.getFull
 function hash(text){let n=2166136261;for(const c of text)n=Math.imul(n^c.charCodeAt(0),16777619);return n>>>0;}
 export function randomTheme(pool,seed,index){
   if(!pool.length)return 'Spiketail';
-  const n=pool.length,cycle=Math.floor(Math.max(0,index)/n);
+  const n=pool.length,size=Math.min(9,n),cycle=Math.floor(Math.max(0,index)/size);
   function bag(c){
     const result=[...pool];let state=hash(seed+':'+c);
     for(let i=n-1;i>0;i--){state=(Math.imul(state,1664525)+1013904223)>>>0;const j=state%(i+1);[result[i],result[j]]=[result[j],result[i]];}
     return result;
   }
-  const order=bag(n<=2?0:cycle);
+  const order=bag(n<=2?0:cycle).slice(0,size);
   // Swapping the first two keeps each bag's last entry stable for the next boundary.
-  if(n>2&&cycle>0&&order[0]===bag(cycle-1)[n-1])[order[0],order[1]]=[order[1],order[0]];
-  return order[Math.max(0,index)%n];
+  if(n>2&&cycle>0&&order[0]===bag(cycle-1)[size-1])[order[0],order[1]]=[order[1],order[0]];
+  return order[Math.max(0,index)%size];
 }
 export function randomizedData(data,tier,now=new Date()){
   const r=data.preferences?.random;if(!r?.enabled)return data;

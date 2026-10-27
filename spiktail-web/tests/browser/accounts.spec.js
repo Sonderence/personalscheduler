@@ -44,7 +44,7 @@ test('account settings groups name/password changes and deletion requires exact 
   await page.getByRole('button',{name:'Account settings',exact:true}).click();
   await expect(page.getByRole('button',{name:'Change name',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Change password',exact:true})).toBeVisible();await expect(page.getByLabel('Theme',{exact:true})).toHaveCount(0);
   await expect(page).toHaveURL(/\/settings$/);
-  await page.getByRole('button',{name:'← Back to calendar'}).click();await page.getByRole('button',{name:'Ada ▾'}).click();await expect(page.getByLabel('Theme',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'← Back to calendar'}).click();await page.getByRole('button',{name:'Ada ▾'}).click();await expect(page.getByRole('button',{name:/Choose theme/})).toBeVisible();
   await page.getByRole('button',{name:'Account settings',exact:true}).click();await page.getByRole('button',{name:'Delete account',exact:true}).click();
   let dialog=page.getByRole('dialog',{name:'Delete account?'});await expect(dialog).toContainText('cannot be undone');
   await expect(dialog.getByRole('button',{name:'Yes',exact:true})).toBeDisabled();await dialog.getByLabel('Type delete to confirm').fill('DELETE');await expect(dialog.getByRole('button',{name:'Yes',exact:true})).toBeDisabled();
@@ -125,10 +125,10 @@ test('end-of-day time saves as 23:59 and plus-button content is centered',async(
 });
 test('all nine themes can be selected and saved; old Grass accounts show Spiketail',async({page},testInfo)=>{
   const api=await backend(page,{theme:'Grass'});await page.goto('/');
-  await page.getByRole('button',{name:'Ada ▾'}).click();const select=page.getByLabel('Theme',{exact:true});
-  await expect(select).toHaveValue('Spiketail');await expect(select.locator('option')).toHaveText(THEMES);
+  await page.getByRole('button',{name:'Ada ▾'}).click();await page.getByRole('button',{name:/Choose theme/}).click();
+  await expect(page.getByRole('radio',{name:'Spiketail',exact:true})).toBeChecked();await expect(page.getByRole('radio')).toHaveCount(9);await page.getByRole('button',{name:'Done',exact:true}).click();await page.getByRole('button',{name:'Ada ▾'}).click();
   for(const theme of [...THEMES].reverse()){
-    await select.selectOption(theme);await expect.poll(()=>api.writes.at(-1)?.data.theme).toBe(theme);
+    await selectTheme(page,theme);await expect.poll(()=>api.writes.at(-1)?.data.theme).toBe(theme);
     expect(await page.evaluate(()=>document.documentElement.dataset.theme)).toBe(theme);
     const colors=await page.locator('.brand svg').evaluate(svg=>{
       const sample=document.createElement('span');sample.style.color='var(--accent)';document.body.append(sample);
@@ -211,7 +211,7 @@ test('explicit import, task completion, theme sync and logout preserve calendar 
   await expect(page.getByText('Imported task',{exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Import browser data',exact:true}).click();await expect(page.getByText('Imported task',{exact:true})).toBeVisible();
   await page.getByRole('checkbox',{name:'Complete Imported task'}).check();
-  await page.getByRole('button',{name:'Ada ▾'}).click();await page.getByLabel('Theme',{exact:true}).selectOption('Thunder');
+  await page.getByRole('button',{name:'Ada ▾'}).click();await selectTheme(page,'Thunder');
   await expect.poll(()=>api.writes.length).toBeGreaterThan(0);expect(api.writes.at(-1).data.theme).toBe('Thunder');expect(api.writes.at(-1).data.history[0].title).toBe('Imported task');
   expect(await page.evaluate(()=>document.documentElement.dataset.theme)).toBe('Thunder');
   await page.screenshot({path:testInfo.outputPath('calendar-thunder.png'),fullPage:true});
@@ -225,18 +225,18 @@ test('small-screen profile and keyboard event dialog remain usable',async({page}
   await page.getByRole('button',{name:'Create event',exact:true}).click();const dialog=page.getByRole('dialog');await expect(dialog).toBeVisible();
   await page.getByRole('button',{name:'Close',exact:true}).focus();await page.keyboard.press('Shift+Tab');await expect(page.getByRole('button',{name:'Save',exact:true})).toBeFocused();await page.keyboard.press('Tab');await expect(page.getByRole('button',{name:'Close',exact:true})).toBeFocused();
   await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(page.getByRole('button',{name:'Create event',exact:true})).toBeFocused();
-  await page.getByRole('button',{name:'Ada ▾'}).click();await expect(page.getByLabel('Theme',{exact:true})).toBeInViewport();
+  await page.getByRole('button',{name:'Ada ▾'}).click();await expect(page.getByRole('button',{name:/Choose theme/})).toBeInViewport();
 });
 test('create event syncs, conflicting edit waits for explicit resolution',async({page})=>{
   const api=await backend(page);await page.goto('/');await page.getByRole('button',{name:'Create event',exact:true}).click();await page.getByLabel('Title',{exact:true}).fill('Planning');await page.getByRole('button',{name:'Save',exact:true}).click();
   await expect.poll(()=>api.writes.length).toBe(1);expect(api.writes[0].data.events[0].title).toBe('Planning');
-  api.setConflict(true);await page.getByRole('button',{name:'Ada ▾'}).click();await page.getByLabel('Theme',{exact:true}).selectOption('Fire');
+  api.setConflict(true);await page.getByRole('button',{name:'Ada ▾'}).click();await selectTheme(page,'Fire');
   await expect(page.getByRole('button',{name:'Use cloud version'})).toBeVisible();expect(api.writes.length).toBe(1);
   await page.getByRole('button',{name:'Use cloud version'}).click();await expect(page.getByRole('button',{name:'Use cloud version'})).toHaveCount(0);expect(await page.evaluate(()=>document.documentElement.dataset.theme)).toBe('Spiketail');
 });
 test('failed saves retain edits and can be retried without reload',async({page})=>{
   const api=await backend(page);await page.goto('/');await expect(page.getByRole('button',{name:'Ada ▾'})).toBeVisible();api.setFailSave(true);
-  await page.getByRole('button',{name:'Ada ▾'}).click();await page.getByLabel('Theme',{exact:true}).selectOption('Water');await expect(page.getByRole('status').first()).toContainText('Service unavailable. Please try again.');
+  await page.getByRole('button',{name:'Ada ▾'}).click();await selectTheme(page,'Water');await expect(page.getByRole('status').first()).toContainText('Service unavailable. Please try again.');
   expect(api.writes.length).toBe(0);api.setFailSave(false);await page.getByRole('button',{name:'Retry save'}).click();await expect.poll(()=>api.writes.length).toBe(1);expect(api.writes[0].data.theme).toBe('Water');
 });
 
@@ -279,7 +279,11 @@ test.describe('calendar refinements',()=>{
     const picker=page.getByRole('dialog',{name:'Choose calendar date'});await expect(picker).toBeVisible();
     const selected=picker.locator('[aria-pressed="true"]');
     const colors=await selected.evaluate(el=>({background:getComputedStyle(el).backgroundColor,accent:getComputedStyle(document.querySelector('.brand svg')).fill}));expect(colors.background).toBe(colors.accent);
-    await selected.focus();await page.keyboard.press('ArrowRight');const next=await page.evaluate(()=>document.activeElement.getAttribute('data-date'));await page.keyboard.press('Enter');
+    const current=await selected.getAttribute('data-date');
+    const nextDate=new Date(current+'T12:00:00');nextDate.setDate(nextDate.getDate()+1);
+    const next=[nextDate.getFullYear(),String(nextDate.getMonth()+1).padStart(2,'0'),String(nextDate.getDate()).padStart(2,'0')].join('-');
+    await selected.focus();await page.keyboard.press('ArrowRight');
+    await expect(picker.locator(`[data-date="${next}"]`)).toBeFocused();await page.keyboard.press('Enter');
     await expect(picker).toHaveCount(0);await page.getByRole('button',{name:'Choose date',exact:true}).click();await expect(picker.locator('[aria-pressed="true"]')).toHaveAttribute('data-date',next);
     await page.screenshot({path:testInfo.outputPath('themed-date-picker.png'),fullPage:true});
     await page.keyboard.press('Escape');await expect(picker).toHaveCount(0);
@@ -347,4 +351,17 @@ test.describe('repeating events',()=>{
     await expect.poll(()=>api.writes.at(-1)?.data.events[0]?.recurrence.until).toBe('2027-02-28');expect(api.writes.at(-1).data.events[0].recurrence.ordinal).toBe(-1);
     await page.getByRole('button',{name:/Monthly review/}).click();await page.getByLabel('Repeat interval').fill('2');await page.getByRole('button',{name:'Save',exact:true}).click();const scope=page.getByRole('dialog',{name:'Edit repeating event'});await expect(scope.getByRole('radio',{name:'This event',exact:true})).toBeDisabled();await expect(scope).toContainText('clears individual changes');await scope.getByRole('button',{name:'Cancel',exact:true}).click();await expect(page.getByRole('dialog',{name:'Edit event',exact:true})).toBeVisible();
   });
+});
+
+async function selectTheme(page,name){await page.getByRole('button',{name:/Choose theme/}).click();await page.getByRole('radio',{name,exact:true}).click();await page.getByRole('button',{name:'Done',exact:true}).click();await page.getByRole('button',{name:'Ada ▾'}).click();}
+
+test('Month view shifts by a week while retaining month navigation and the current day',async({page},testInfo)=>{
+  await backend(page);await page.clock.setFixedTime(new Date('2026-10-27T12:00:00'));await page.goto('/');await page.getByRole('button',{name:'Month',exact:true}).click();
+  const first=()=>page.locator('.month .new-event').first().getAttribute('aria-label');const initial=await first();
+  await page.getByRole('button',{name:'Next week',exact:true}).click();const next=await first();expect(Date.parse(next.slice(-10))-Date.parse(initial.slice(-10))).toBe(7*86400000);
+  await expect(page.locator('.month .date-button.active')).toHaveText('27');await expect(page.locator('.month .day-card')).toHaveCount(42);
+  await page.screenshot({path:testInfo.outputPath('rolling-month.png'),fullPage:true});
+  await page.getByRole('button',{name:'Previous week',exact:true}).click();expect(await first()).toBe(initial);
+  await page.getByRole('button',{name:'Next period',exact:true}).click();await expect(page.locator('.toolbar h1')).toContainText('November');
+  await page.getByRole('button',{name:'Today',exact:true}).click();expect(await first()).toBe(initial);await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

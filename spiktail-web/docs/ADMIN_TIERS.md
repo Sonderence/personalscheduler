@@ -34,7 +34,7 @@ where lower(u.email)=lower('your-own-email@example.com');
 - The calendar has a permanent admin/preview banner with a link back to Admin controls, including in a Free preview. The profile menu also retains that link.
 - A saved Fantasy theme is displayed as Spiketail during Free preview, without automatically overwriting the stored preference. Returning to Premium/Pro restores it. If you deliberately choose an Elements theme during Free preview, that becomes the new saved preference.
 - Theme preference still syncs across devices. Preview mode does not. A device with a Free preview may therefore display a fallback for a theme selected on another eligible session.
-- Other beta accounts keep the nine-theme dropdown. Owner Premium/Pro experiences use the 18-theme modal: Elements and Fantasy, with a Premium tag on Fantasy.
+- All tiers use the visual theme modal. Free shows nine Elements themes; Premium adds Fantasy; Pro adds its Custom section.
 
 See [Account and theme settings](THEME_SETTINGS.md) for the additional migration and settings behavior.
 

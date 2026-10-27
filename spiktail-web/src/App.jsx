@@ -260,6 +260,7 @@ export default function App({ data, setData, profile, tier='free' }) {
   });
   const [view, setView] = useState("week");
   const [globalOpen, setGlobalOpen] = useState(true);
+  const [monthOffset,setMonthOffset]=useState(0);
   const [today, setToday] = useState(key(new Date()));
   const [dialog, setDialog] = useState(null);
   const [error, setError] = useState("");
@@ -301,7 +302,7 @@ export default function App({ data, setData, profile, tier='free' }) {
   const dates =
     view === "month"
       ? Array.from({ length: 42 }, (_, i) =>
-          move(monthStart, i - monthStart.getDay())
+          move(monthStart, i - monthStart.getDay() + monthOffset*7)
         )
       : view === "week"
         ? Array.from({ length: 7 }, (_, i) => move(weekStart, i))
@@ -445,6 +446,7 @@ export default function App({ data, setData, profile, tier='free' }) {
   }
 
   function navigate(amount) {
+    setMonthOffset(0);
     setDate(key(
       view === "month"
         ? new Date(selected.getFullYear(), selected.getMonth() + amount, 1)
@@ -517,17 +519,19 @@ export default function App({ data, setData, profile, tier='free' }) {
           <div className="row">
             <button onClick={() => {
               const current = new Date();
+              setMonthOffset(0);
               setDate(
                 view === "week"
                   ? key(move(current, -current.getDay()))
                   : key(current)
               );
             }}>Today</button>
-            {view === "week" && (
+            {(view === "week" || view === "month") && (
               <button
+                aria-label={view==='month'?'Previous week':undefined}
                 title="Back seven days"
-                onClick={() => setDate(key(move(selected, -7)))}
-              >Past week</button>
+                onClick={() => view==='month'?setMonthOffset(n=>n-1):setDate(key(move(selected, -7)))}
+              >{view==='month'?'Previous week':'Past week'}</button>
             )}
             <button
               aria-label={view === "week" ? "Previous day" : "Previous period"}
@@ -539,14 +543,15 @@ export default function App({ data, setData, profile, tier='free' }) {
               title={view === "week" ? "Forward one day" : "Next period"}
               onClick={() => navigate(1)}
             >›</button>
-            {view === "week" && (
+            {(view === "week" || view === "month") && (
               <button
                 title="Forward seven days"
-                onClick={() => setDate(key(move(selected, 7)))}
+                onClick={() => view==='month'?setMonthOffset(n=>n+1):setDate(key(move(selected, 7)))}
               >Next week</button>
             )}
-            <DatePicker value={date} onChange={setDate}/>
+            <DatePicker value={date} onChange={value=>{setDate(value);setMonthOffset(0);}}/>
           </div>
+          {view==='month' && <p className="muted month-range" aria-live="polite">{dates[0].toLocaleDateString(undefined,{month:'short',day:'numeric'})} – {dates.at(-1).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})}</p>}
         </div>
         <div className="row">
           {["day", "week", "month"].map((name) => (
@@ -556,7 +561,7 @@ export default function App({ data, setData, profile, tier='free' }) {
                   if (name === "week") {
                     setDate(key(move(current, -current.getDay())));
                   } else if (name === "month") {
-                    setDate(key(current));
+                    setDate(key(current));setMonthOffset(0);
                   }
                 }
                 setView(name);
@@ -670,7 +675,7 @@ export default function App({ data, setData, profile, tier='free' }) {
 
           <aside className="global-sidebar">
             <details className="panel global-disclosure" open={globalOpen} onToggle={e=>setGlobalOpen(e.currentTarget.open)}>
-              <summary aria-label={globalOpen?'Collapse global tasks':'Expand global tasks'}><h2>Global tasks</h2><span aria-hidden="true" className="disclosure-chevron">⌄</span></summary>
+              <summary aria-label={globalOpen?'Collapse global tasks':'Expand global tasks'}><h2>Global tasks</h2><svg aria-hidden="true" className="disclosure-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
               <p className="muted">
                 No dates. No rush. Completed tasks clear after 24 hours.
               </p>
@@ -733,7 +738,7 @@ export default function App({ data, setData, profile, tier='free' }) {
                       onChange={(e) => change("color", e.target.value)}
                     >
                       {(colorOptions.includes(dialog.color) ? colorOptions : [...colorOptions,dialog.color]).map((color) => (
-                        <option key={color}>{color}</option>
+                        <option key={color} value={color} disabled={!colorOptions.includes(color)}>{color}{!colorOptions.includes(color)?' (saved color)':''}</option>
                       ))}
                     </select>
                   </div>
