@@ -1,6 +1,6 @@
 import { CustomThemes } from './CustomThemes';
 import { customPalette, themeName } from '../shared/preferences';
-import { ELEMENT_THEMES, FANTASY_THEMES } from '../shared/tiers';
+import { ELEMENT_THEMES, FANTASY_THEMES, premiumTier } from '../shared/tiers';
 import { THEME_PALETTES } from '../shared/theme-palettes';
 
 export function ThemeCard({name,selected,onSelect,custom,initialFocus=false}){
@@ -21,11 +21,11 @@ export function ThemeCard({name,selected,onSelect,custom,initialFocus=false}){
     <span className="theme-tile-state">{selected?'Selected':'Select theme'}</span>
   </button>;
 }
-export function ThemePicker({theme,onTheme,onClose,tier='premium',data={},onData}){
+export function ThemePicker({theme,onTheme,onClose,tier='free',data={},onData}){
   return <div className="backdrop"><section className="dialog theme-dialog" role="dialog" aria-modal="true" aria-labelledby="theme-picker-title"><div className="theme-dialog-heading"><div><p className="tier-eyebrow">MAKE IT YOURS</p><h2 id="theme-picker-title">Choose your atmosphere.</h2><p className="muted">Select a theme to apply it. Your choice syncs with your account.</p></div><button aria-label="Close" onClick={onClose}>×</button></div>
     <div role="radiogroup" aria-label="Theme selection">
       <section className="theme-collection"><h3>Elements <span className="tier-tag">Free</span></h3><p className="muted">The original nine. Familiar elements, each with its own mood.</p><div className="theme-grid">{ELEMENT_THEMES.map(name=><ThemeCard key={name} name={name} selected={theme===name} onSelect={onTheme}/>)}</div></section>
-      <section className="theme-collection"><h3>Fantasy <span className="tier-tag premium-tag">Premium</span></h3><p className="muted">Nine new worlds. Included with Premium and Pro.</p><div className="theme-grid">{FANTASY_THEMES.map(name=><ThemeCard key={name} name={name} selected={theme===name} onSelect={onTheme}/>)}</div></section>
+      {premiumTier(tier) && <section className="theme-collection"><h3>Fantasy <span className="tier-tag premium-tag">Premium</span></h3><p className="muted">Nine new worlds. Included with Premium and Pro.</p><div className="theme-grid">{FANTASY_THEMES.map(name=><ThemeCard key={name} name={name} selected={theme===name} onSelect={onTheme}/>)}</div></section>}
       {tier==='pro' && <CustomThemes data={data} onData={onData} renderTheme={t=><ThemeCard name={t.id} custom={t} selected={theme===t.id} onSelect={onTheme}/>}/>}
     </div><div className="theme-dialog-footer"><span className="muted">Current theme: {themeName(theme,data)}</span><button className="primary" onClick={onClose}>Done</button></div>
   </section></div>;
