@@ -4,6 +4,7 @@ import { chromium } from '@playwright/test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { makeRecurrence } from '../shared/recurrence.js';
+import { ELEMENT_THEMES } from '../shared/tiers.js';
 
 const output=new URL('../docs/readme/',import.meta.url);
 await mkdir(output,{recursive:true});
@@ -21,7 +22,7 @@ await writeFile(new URL('spiketail-banner.svg',output),`<svg xmlns="http://www.w
 
 const css=await readFile(new URL('../src/account.css',import.meta.url),'utf8');
 const palettes=[...css.matchAll(/:root\[data-theme="(\w+)"\]\s*\{([^}]+)\}/g)].map(([,name,body])=>({name,...Object.fromEntries([...body.matchAll(/--([\w-]+):\s*(#[\da-f]{6})/g)].map(m=>[m[1],m[2]]))}));
-const tiles=palettes.map((t,i)=>{
+const tiles=palettes.filter(t=>ELEMENT_THEMES.includes(t.name)).map((t,i)=>{
   const x=20+(i%3)*420,y=20+Math.floor(i/3)*166;
   return `<g transform="translate(${x} ${y})"><rect width="400" height="146" rx="14" fill="${t.bg}" stroke="${t.border}"/>
   <circle cx="27" cy="29" r="6" fill="${t.accent}"/><text x="45" y="36" font-size="21" font-weight="600" fill="${t.text}">${t.name}</text>

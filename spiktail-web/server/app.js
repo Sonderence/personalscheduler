@@ -3,6 +3,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { createHash, randomBytes, createHmac } from 'node:crypto';
 import { email, username, signup, passwordValid, text, requireValue, validateState } from '../shared/validation.js';
+import { TIERS, themeAllowed } from '../shared/tiers.js';
 
 export const hash = value => createHash('sha256').update(value).digest('hex');
 export function createApp({ db, authClient, origin, production = false, rateSecret, sendUsername, trustProxy = false }) {
@@ -52,6 +53,8 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
         res.clearCookie(cookie,cookieOptions);
         requireValue(false,betaMessage,401);
       }
+      req.access=checked(await db.rpc('account_access',{p_user:req.account,p_preview:rows[0].preview_tier || null}));
+      requireValue(req.access && ['admin','member'].includes(req.access.role) && TIERS.includes(req.access.effectiveTier),'Account access unavailable.',503);
       next();
     } catch(e) { next(e); }
   }
@@ -162,7 +165,18 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
   });
   app.get('/api/account',session,async(req,res) => {
     const profile=checked(await db.from('profiles').select('name,username').eq('id',req.account).single());
-    res.json(profile);
+    res.json({...profile,...req.access});
+  });
+  function admin(req,res,next){try{requireValue(req.access.role==='admin','Administrator access required.',403);next();}catch(e){next(e);}}
+  app.get('/api/admin',session,admin,(req,res)=>res.json(req.access));
+  app.post('/api/admin/preview',session,admin,async(req,res)=>{
+    requireValue(req.body.tier===null || TIERS.includes(req.body.tier),'Choose Free, Premium, or Pro.');
+    // Keep preview limits separate from login/recovery; resetting to Pro is
+    // always allowed within the standard API limit, even after preview throttling.
+    if(req.body.tier!==null)await rate(`tier-preview:${req.account}`,60,60);
+    const row=checked(await db.from('app_sessions').update({preview_tier:req.body.tier}).eq('token_hash',req.sessionHash).eq('user_id',req.account).select('preview_tier').maybeSingle());
+    requireValue(row,'Session expired. Please log in.',401);
+    res.json(checked(await db.rpc('account_access',{p_user:req.account,p_preview:row.preview_tier})));
   });
   app.post('/api/activity',session,(req,res) => res.json({ok:true}));
   app.post('/api/logout',session,async(req,res) => {
@@ -176,6 +190,7 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
   });
   app.delete('/api/account',session,async(req,res) => {
     await authRate(req,5);
+    requireValue(req.access.role!=='admin','The owner account is protected from deletion. Use the documented ownership recovery process first.',409);
     requireValue(req.body.confirmation === 'delete','Type delete to confirm account deletion.');
     // Hard deletion cascades through profiles, account_state, and app_sessions.
     // Use only the authenticated identity; never accept a user ID from the browser.
@@ -199,6 +214,12 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
   app.put('/api/state',session,async(req,res) => {
     const data=validateState(req.body.data);
     requireValue(Number.isSafeInteger(req.body.revision) && req.body.revision >= 0,'Invalid revision.');
+    if(!themeAllowed(data.theme,req.access.effectiveTier)){
+      const current=checked(await db.from('account_state').select('data,revision').eq('user_id',req.account).single());
+      // A Free preview can retain its owner's saved Fantasy preference without
+      // displaying it or letting a Free account select a premium theme.
+      requireValue(req.access.role==='admin' && current.data.theme===data.theme,'This theme requires Premium or Pro.',403);
+    }
     const row=checked(await db.from('account_state').update({data,revision:req.body.revision+1}).eq('user_id',req.account).eq('revision',req.body.revision).select('revision').maybeSingle());
     requireValue(row,'Another device changed this calendar. Resolve the conflict before saving.',409);
     res.json(row);

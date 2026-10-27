@@ -10,6 +10,18 @@
 :root[data-theme="Ice"] { --bg:#10272b; --panel:#193439; --card:#163035; --raised:#214147; --event-bg:#203d43; --text:#edffff; --muted:#bddde0; --accent:#9df4f0; --on-accent:#0b3032; --border:#82b5b9; }
 :root[data-theme="Water"] { --bg:#0e151d; --panel:#162331; --card:#14212d; --raised:#203247; --event-bg:#24394d; --text:#e6eff9; --muted:#b1c8df; --accent:#a3ccff; --on-accent:#102a49; --border:#7698b9; }
 :root[data-theme="Thunder"] { --bg:#100d18; --panel:#1b1627; --card:#171220; --raised:#2a223b; --event-bg:#302740; --text:#f4effc; --muted:#c8bbde; --accent:#f2db79; --on-accent:#2b2310; --border:#9584af; }
+:root[data-theme="Fairy"] { --bg:#21151e; --panel:#2f202a; --card:#2a1c26; --raised:#3d2a36; --event-bg:#382532; --text:#fff0f5; --muted:#dfbecf; --accent:#f3b9d3; --on-accent:#3a172b; --border:#b292a4; }
+:root[data-theme="Unicorn"] { --bg:#190e2a; --panel:#2a193e; --card:#241535; --raised:#3b2352; --event-bg:#342045; --text:#fbeeff; --muted:#d6bde7; --accent:#ff93dc; --secondary:#d2b6ff; --on-accent:#3b1032; --border:#a88bbd; }
+:root[data-theme="Dragon"] { --bg:#141020; --panel:#251b35; --card:#20172e; --raised:#342443; --event-bg:#30213f; --text:#f6eaff; --muted:#d4bddf; --accent:#d8acff; --secondary:#ffb880; --on-accent:#2d153b; --border:#a38ab2; }
+:root[data-theme="Phoenix"] { --bg:#1e0d14; --panel:#30151f; --card:#29121a; --raised:#42212b; --event-bg:#3c1b25; --text:#fff0e9; --muted:#dfb9b5; --accent:#f49a98; --secondary:#ffc08b; --on-accent:#3f111b; --border:#b78e8f; }
+:root[data-theme="Golem"] { --bg:#1b1410; --panel:#2e211b; --card:#261c16; --raised:#3e2e24; --event-bg:#39271d; --text:#fff0df; --muted:#d8c0a9; --accent:#f2b27c; --secondary:#e8cc9f; --on-accent:#352011; --border:#ae927c; }
+:root[data-theme="Goblin"] { --bg:#15180e; --panel:#222719; --card:#1d2214; --raised:#303622; --event-bg:#2c321f; --text:#edf0d8; --muted:#c4cbaa; --accent:#c9d77d; --on-accent:#262e10; --border:#949d70; }
+:root[data-theme="Siren"] { --bg:#0b1e27; --panel:#132e37; --card:#102832; --raised:#1e3d44; --event-bg:#1c3540; --text:#e6fcf7; --muted:#b5d6d6; --accent:#81e1ce; --secondary:#ffbba8; --on-accent:#11302c; --border:#80adaf; }
+:root[data-theme="Basilisk"] { --bg:#151819; --panel:#242a2c; --card:#1e2426; --raised:#333a3d; --event-bg:#2d3436; --text:#eff4f1; --muted:#c6d0c9; --accent:#d0d7b5; --on-accent:#293026; --border:#96a19a; }
+:root[data-theme="Griffin"] { --bg:#19170a; --panel:#2c2914; --card:#242211; --raised:#3b371c; --event-bg:#353119; --text:#fff8d5; --muted:#d9cf9b; --accent:#f5dc65; --on-accent:#312a09; --border:#a99d62; }
+:root[data-theme="Dragon"] body{background:linear-gradient(to top,#291c13 0%,#211525 45%,#141020 100%) fixed;}
+:root[data-theme="Dragon"] .panel,:root[data-theme="Dragon"] .day-card{background:linear-gradient(to top,var(--card),var(--panel));}
+:root[data-theme="Siren"] .add,:root[data-theme="Siren"] .new-event,:root[data-theme="Siren"] .more-tasks,:root[data-theme="Siren"] a{color:var(--secondary);}
 :root[data-theme="Fire"] .add,
 :root[data-theme="Fire"] .new-event,
 :root[data-theme="Fire"] .more-tasks,

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultEventTime, eventSegment, EVENT_COLORS, THEME_EVENT_COLOR } from '../shared/calendar.js';
-import { validateState, THEMES } from '../shared/validation.js';
+import { validateState } from '../shared/validation.js';
+import { ALL_THEMES as THEMES } from '../shared/tiers.js';
 const at=(h,m,s=0)=>defaultEventTime(new Date(2026,9,25,h,m,s));
 const state={events:[],tasks:[],history:[],theme:'Spiketail'};
 const event={id:'event',type:'event',title:'Night event',date:'2026-10-25',start:'23:30',end:'00:30',endNextDay:true,global:false,description:'',repeat:'none',color:'Green'};

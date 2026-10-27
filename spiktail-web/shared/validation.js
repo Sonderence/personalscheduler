@@ -1,5 +1,6 @@
 import { EVENT_COLORS, LEGACY_EVENT_COLORS } from './calendar.js';
 import { occurrenceDates, occurrenceExists, firstOccurrence } from './recurrence.js';
+import { ALL_THEMES } from './tiers.js';
 export const THEMES = ['Spiketail', 'Fire', 'Earth', 'Forest', 'Air', 'Metal', 'Ice', 'Water', 'Thunder'];
 export const normalizeTheme = theme => theme === 'Grass' ? 'Spiketail' : theme;
 export const IDLE_MS = 36 * 60 * 60 * 1000;
@@ -71,7 +72,7 @@ function validateRecurrence(item){
 }
 export function validateState(value) {
   requireValue(value && Array.isArray(value.events) && Array.isArray(value.tasks) && Array.isArray(value.history), 'Invalid calendar data.');
-  requireValue(THEMES.includes(normalizeTheme(value.theme)), 'Invalid theme.');
+  requireValue(ALL_THEMES.includes(normalizeTheme(value.theme)), 'Invalid theme.');
   requireValue(value.importDismissed===undefined || typeof value.importDismissed==='boolean','Invalid import preference.');
   requireValue(value.events.length <= 5000 && value.tasks.length <= 5000 && value.history.length <= 20000, 'Account data limit exceeded.');
   for (const [kind, list] of [['event', value.events], ['task', value.tasks]]) {

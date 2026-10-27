@@ -10,6 +10,7 @@ The live app is in private beta. An approved email address is required to sign u
 | --- | --- |
 | [Setup and deployment](SETUP.md) | Database migrations, environment configuration, email templates, development, deployment, and tests. |
 | [Private beta](docs/PRIVATE_BETA.md) | Approved emails, revoking access, and opening registration later. |
+| [Owner admin and tier previews](docs/ADMIN_TIERS.md) | Assigning the owner, testing Free/Premium/Pro, Fantasy themes, and recovery safeguards. |
 | [Policy review](docs/POLICY_REVIEW.md) | Privacy and terms review before public launch. |
 
 Requires Node 22+ and a same-origin Node backend. Keep server secrets outside frontend code and version control. The October 24 source ZIP is the original application baseline.
