@@ -22,5 +22,7 @@ const html=original.replace(/<title>[^<]*<\/title>/,`<title>${title}</title>`).r
 await mkdir(new URL('about/',dist),{recursive:true});
 await mkdir(new URL('social/',dist),{recursive:true});
 await writeFile(new URL('about/index.html',dist),html);
+await mkdir(new URL('try/',dist),{recursive:true});
+await writeFile(new URL('try/index.html',dist),original.replace(/<title>[^<]*<\/title>/,'<title>Try Spiketail — Interactive preview</title>').replace('</head>','<meta name="robots" content="noindex, follow" />\n  </head>'));
 await copyFile(new URL('../docs/readme/week-view.png',import.meta.url),new URL('social/spiketail-preview.png',dist));
 console.log('Public overview HTML and sharing metadata generated.');

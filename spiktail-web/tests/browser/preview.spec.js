@@ -1,0 +1,33 @@
+import { test, expect } from '@playwright/test';
+test.use({timezoneId:'America/Chicago'});
+async function fixture(page){
+  const calls=[];await page.clock.setFixedTime(new Date('2026-10-28T10:15:00-05:00'));
+  await page.route('**/api/**',route=>{calls.push(route.request().url());return route.fulfill({status:401,contentType:'application/json',body:'{"error":"Please log in."}'});});
+  return calls;
+}
+async function addEvent(page,title){await page.getByRole('button',{name:'Create event',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Add event'});await dialog.getByLabel('Title',{exact:true}).fill(title);await dialog.getByRole('button',{name:'Save',exact:true}).click();await expect(dialog).toHaveCount(0);}
+async function menu(page,name){await page.getByRole('button',{name:'Explore ▾'}).click();await page.getByRole('button',{name,exact:true}).click();}
+test('About links to a public Free preview with temporary edits and no account or storage access',async({page},testInfo)=>{
+  const calls=await fixture(page);await page.addInitScript(()=>{if(!localStorage.getItem('spiketail'))localStorage.setItem('spiketail','existing browser data');sessionStorage.setItem('preview-sentinel','keep');});
+  await page.goto('/about');await page.getByRole('link',{name:'Try Spiketail',exact:true}).click();await expect(page).toHaveURL(/\/try$/);await expect(page).toHaveTitle('Try Spiketail — Interactive preview');
+  const notice=page.getByRole('region',{name:'Interactive preview'});await expect(notice).toContainText('limited preview of the full experience');await expect(notice).toContainText('reset when you refresh or close');await expect(page.getByRole('heading',{name:'Log in',exact:true})).toHaveCount(0);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content','noindex, follow');await expect(page.getByText('Import existing browser data',{exact:false})).toHaveCount(0);
+  await page.getByRole('button',{name:'Day',exact:true}).click();await addEvent(page,'My preview event');await expect(page.locator('.timeline')).toContainText('My preview event');
+  await page.getByRole('checkbox',{name:'Complete Outline a new idea'}).check();await menu(page,'Completion history');await expect(page.getByRole('dialog')).toContainText('Outline a new idea');await page.keyboard.press('Escape');
+  await menu(page,'Choose theme');await expect(page.getByRole('radio')).toHaveCount(9);await expect(page.getByRole('dialog')).not.toContainText('Fantasy');await page.getByRole('radio',{name:'Fire',exact:true}).click();await page.getByRole('button',{name:'Done',exact:true}).click();await expect(page.locator('html')).toHaveAttribute('data-theme','Fire');
+  await page.setViewportSize({width:1440,height:1000});await page.screenshot({path:testInfo.outputPath('preview-day.png'),fullPage:true});
+  expect(await page.evaluate(()=>[localStorage.getItem('spiketail'),sessionStorage.getItem('preview-sentinel')])).toEqual(['existing browser data','keep']);expect(calls).toEqual([]);
+  await page.reload();await expect(page.locator('html')).toHaveAttribute('data-theme','Spiketail');await expect(page.getByText('My preview event',{exact:true})).toHaveCount(0);await menu(page,'Completion history');await expect(page.getByRole('dialog')).toContainText('No completed tasks yet.');expect(calls).toEqual([]);
+});
+test('preview supports recurring edits, task deletion and reset without changing another tab',async({page,context})=>{
+  const calls=await fixture(page);await page.goto('/try');await page.getByRole('button',{name:'Day',exact:true}).click();
+  await page.locator('.timeline .event').filter({hasText:'Project review'}).click();const editor=page.getByRole('dialog',{name:'Edit event',exact:true});await editor.getByLabel('Title',{exact:true}).fill('Review revised');await expect(editor.getByRole('combobox',{name:'Tag',exact:true})).toHaveCount(0);await editor.getByRole('button',{name:'Save',exact:true}).click();const scope=page.getByRole('dialog',{name:'Edit repeating event'});await scope.getByLabel('All events',{exact:true}).check();await scope.getByRole('button',{name:'Save',exact:true}).click();await expect(page.locator('.timeline')).toContainText('Review revised');
+  await page.getByRole('button',{name:'Delete Outline a new idea',exact:true}).click();await expect(page.getByText('Outline a new idea',{exact:true})).toHaveCount(0);
+  const second=await context.newPage();const secondCalls=await fixture(second);await second.goto('/try/');await second.getByRole('button',{name:'Day',exact:true}).click();await expect(second.locator('.timeline')).toContainText('Project review');await expect(second.getByRole('checkbox',{name:'Complete Outline a new idea'})).toBeVisible();
+  await menu(page,'Reset preview');await page.getByRole('alertdialog').getByRole('button',{name:'Cancel',exact:true}).click();await expect(page.locator('.timeline')).toContainText('Review revised');await menu(page,'Reset preview');await page.getByRole('alertdialog').getByRole('button',{name:'Reset preview',exact:true}).click();await expect(page.locator('.timeline')).toContainText('Project review');await expect(page.getByRole('checkbox',{name:'Complete Outline a new idea'})).toBeVisible();expect(calls).toEqual([]);expect(secondCalls).toEqual([]);await second.close();
+});
+test('preview keeps Free settings and mobile calendar controls usable without authentication',async({page},testInfo)=>{
+  const calls=await fixture(page);await page.goto('/try');await menu(page,'Theme settings');await expect(page.getByRole('heading',{name:'Theme settings',exact:true})).toBeVisible();await expect(page.getByText('Preview preferences are temporary and reset on refresh.')).toBeVisible();await page.getByRole('switch',{name:'Automatically change my theme'}).check();await expect(page.getByLabel('Change theme every')).toBeDisabled();await expect(page.getByRole('heading',{name:'Custom themes',exact:true})).toHaveCount(0);await page.getByRole('button',{name:'← Back to calendar'}).click();
+  for(const width of [390,320]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.getByRole('button',{name:'Day',exact:true}).click();await expect(page.locator('.daily-sidebar')).toBeVisible();await page.screenshot({path:testInfo.outputPath('preview-mobile-'+width+'.png'),fullPage:true});}
+  await menu(page,'Choose theme');await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);await page.getByRole('link',{name:'About Spiketail',exact:true}).click();await expect(page).toHaveURL(/\/about$/);expect(calls).toEqual([]);
+});

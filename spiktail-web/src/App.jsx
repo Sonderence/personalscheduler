@@ -258,7 +258,7 @@ html, body, #root {
 }
 `;
 
-export default function App({ data, setData, profile, tier='free', onReminderSettings }) {
+export default function App({ data, setData, profile, tier='free', onReminderSettings, temporary=false }) {
   const colorOptions=eventOptions(data,tier);
   const paid=premiumTier(tier);
 
@@ -699,7 +699,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
           </aside>}
       </div>
 
-      <footer>Private account sync · Device local time · No calendar integrations<LegalLinks /></footer>
+      <footer>{temporary?'Temporary preview · Changes reset on refresh':'Private account sync'} · Device local time · No calendar integrations<LegalLinks /></footer>
 
       {dialog && !seriesAction && (
         <div className="backdrop">

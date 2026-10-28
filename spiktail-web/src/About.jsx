@@ -38,8 +38,8 @@ export function About() {
         <h1 id="about-title">Calm the<br/><span>daily buzz.</span></h1>
         <p className="about-lead">A full-stack calendar and task application.</p>
         <p className="about-intro">Spiketail combines calendar events, dated tasks, and undated global tasks in a deployed web application. This project covers product decisions, interface design, authentication, private data synchronization, automated testing, and ongoing releases.</p>
-        <div className="about-actions"><a className="about-button about-primary" href="#product">View the application <span aria-hidden="true">↓</span></a><a className="about-inline-link" href="#engineering">Review the engineering <span aria-hidden="true">↗</span></a></div>
-        <p className="about-access-note">This overview is open to everyone. Screenshots use fictional data; application access is separate.</p>
+        <div className="about-actions"><a className="about-button about-primary" href="/try">Try Spiketail <span aria-hidden="true">↗</span></a><a className="about-inline-link" href="#product">View the application <span aria-hidden="true">↓</span></a><a className="about-inline-link" href="#engineering">Review the engineering <span aria-hidden="true">↗</span></a></div>
+        <p className="about-access-note">This overview is open to everyone. Try the Free features without signing in; the interactive preview uses fictional data and resets on refresh. It does not include the full account experience, private sync, or Premium and Pro features.</p>
         <dl className="about-facts"><div><dt>3</dt><dd>calendar views</dd></div><div><dt>18</dt><dd>built-in themes</dd></div><div><dt>Private</dt><dd>sync across devices</dd></div></dl>
       </section>
 
