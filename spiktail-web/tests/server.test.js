@@ -66,6 +66,18 @@ test('tags enforce tier limits, capacity, references and account isolation on th
   await request('/admin/preview',{method:'POST',body:{tier:null}});
   const detached={...blank(),tags:tags.slice(1),tasks:state.tasks.map(task=>({...task,tagId:null}))};assert.equal((await save(detached)).status,200);assert.equal(db.tables.account_state[0].data.tasks.length,30);
 });
+test('tag capacity excludes past/completed records and uses server time in a validated device zone',async t=>{
+  const {request,db}=await fixture(t,{now:()=>new Date('2026-10-29T01:30:00Z')});db.owner='A';
+  const tag={id:'tag:active',name:'Active',color:'Green'};
+  const tasks=Array.from({length:30},(_,i)=>({id:'t'+i,title:'Task',date:'2026-10-28',description:'',global:true,repeat:'none',tagId:tag.id}));
+  const data={...blank(),tags:[tag],tasks:[...tasks,{...tasks[0],id:'dated',global:false}]};
+  const save=(data,timeZone,revision=0)=>request('/state',{method:'PUT',body:{data,timeZone,revision,now:'2099-01-01'}});
+  assert.equal((await save(data,'America/Chicago')).status,400); // Oct 28 is still today locally: 31 active.
+  assert.equal((await save(data,'UTC')).status,200); // Oct 28 has ended: 30 active.
+  assert.equal((await save(data,'not-a-zone',1)).status,400);
+  const completed={...data,tasks:data.tasks.map(t=>t.id==='t0'?{...t,completedAt:Date.parse('2026-10-29T01:00:00Z')}:t)};
+  assert.equal((await save(completed,'America/Chicago',1)).status,200);assert.equal(db.tables.account_state[0].data.tasks.length,31);
+});
 test('custom themes and preferences enforce tiers, preserve lower-tier previews and remain account isolated',async t=>{
   const {request,db}=await fixture(t);const custom={id:'custom:mine',name:'My forest',primary:'Metal',secondary:'Forest'};
   let revision=0;

@@ -71,7 +71,7 @@ function validateRecurrence(item){
     }
   }
 }
-export function validateState(value) {
+export function validateState(value,now=new Date()) {
   requireValue(value && Array.isArray(value.events) && Array.isArray(value.tasks) && Array.isArray(value.history), 'Invalid calendar data.');
   validatePreferences(value,requireValue);
   requireValue(value.importDismissed===undefined || typeof value.importDismissed==='boolean','Invalid import preference.');
@@ -91,7 +91,7 @@ export function validateState(value) {
     }
   }
   for (const h of value.history) requireValue(h && text(h.id,1,200) && text(h.taskId,1,100) && text(h.title,1,200) && dateValid(h.date) && Number.isSafeInteger(h.at) && h.at > 0, 'Invalid completion history.');
-  validateTags(value,requireValue);
+  validateTags(value,requireValue,now);
   // Only known top-level fields persist; no account identifiers are accepted here.
   return { events: value.events, tasks: value.tasks, history: value.history, theme: normalizeTheme(value.theme), ...(value.tags===undefined?{}:{tags:value.tags}), ...(value.customThemes===undefined?{}:{customThemes:value.customThemes}), ...(value.preferences===undefined?{}:{preferences:value.preferences}), ...(value.importDismissed===undefined?{}:{importDismissed:value.importDismissed}) };
 }

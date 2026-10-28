@@ -69,7 +69,7 @@ function CalendarAccount({account,onAccount,onLogout}) {
     const timer=setTimeout(async()=>{
       if(s.saving)return;
       s.saving=true;const sent=JSON.stringify(s.data);
-      try{const row=await api('/state',{data:JSON.parse(sent),revision:s.revision},'PUT');
+      try{const row=await api('/state',{data:JSON.parse(sent),revision:s.revision,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone},'PUT');
         if(!s.alive)return;s.revision=row.revision;s.saved=sent;setSavedData(sent);setStatus(sent===JSON.stringify(s.data)?'Synced':'Saving…');
       }catch(e){if(s.alive){if(e.status===409){s.conflict=true;setConflict(true);}setStatus(e.message);}}
       finally{s.saving=false;if(s.alive && s.saved===sent && JSON.stringify(s.data)!==sent)setRetry(n=>n+1);}

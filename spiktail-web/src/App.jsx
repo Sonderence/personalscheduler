@@ -1,5 +1,5 @@
 import { TagPill } from './Tags';
-import { tagsOf, tagMembers, TAG_ITEM_LIMIT, applySeriesTag } from '../shared/tags';
+import { tagsOf, activeTagCount, TAG_ITEM_LIMIT, applySeriesTag } from '../shared/tags';
 import { DailyAgenda } from './DailyAgenda';
 import { DailyBrief } from './DailyBrief';
 import { agendaForDate } from '../shared/agenda';
@@ -384,19 +384,20 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
   }
 
   function toggle(task, day) {
-    setData((old) => ({
-      ...old,
+    const next={
+      ...data,
       history: (task.global ? !task.completedAt : !task.done?.[day])
-        ? [...old.history, { id: crypto.randomUUID(), taskId: task.id, title: task.title, date: task.global ? key(new Date()) : day, at: Date.now() }]
-        : old.history,
-      tasks: old.tasks.map((entry) =>
+        ? [...data.history, { id: crypto.randomUUID(), taskId: task.id, title: task.title, date: task.global ? key(new Date()) : day, at: Date.now() }]
+        : data.history,
+      tasks: data.tasks.map((entry) =>
         entry.id !== task.id
           ? entry
           : entry.global
             ? { ...entry, completedAt: entry.completedAt ? null : Date.now() }
             : { ...entry, done: { ...entry.done, [day]: !entry.done?.[day] } }
       ),
-    }));
+    };
+    try{validateState(next);setData(old=>({...old,tasks:next.tasks,history:next.history}));setError('');}catch(e){setError(e.message);}
   }
 
   function dailyTasks(day) {
@@ -494,6 +495,13 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
     );
   }
 
+  function tagFull(tag){
+    if(tag.id===dialog.tagId)return false;
+    const field=dialog.type==='event'?'events':'tasks';
+    const source=dialog.seriesId?(data.events.find(e=>e.id===dialog.seriesId)||dialog):dialog;
+    const candidate={...source,id:source.id||'tag-candidate',tagId:tag.id};
+    return activeTagCount({...data,[field]:[...data[field].filter(item=>item.id!==candidate.id),candidate]},tag.id)>TAG_ITEM_LIMIT;
+  }
   return (
     <div
                  className="app"
@@ -516,6 +524,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
           <button className="primary add-button" onClick={() => open("event")}><AddLabel>Create event</AddLabel></button>{profile}
         </div>
       </header>
+      {error&&!dialog&&!seriesAction&&<p className="error" role="alert">{error}</p>}
 
       {paid && view==='week' && <DailyBrief data={data} onReview={reviewToday}/>}
 
@@ -763,7 +772,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
                 </select>
               </label>
             )}
-            {paid && <><label>Tag<select value={dialog.tagId||''} onChange={e=>{const tagId=e.target.value||null,tag=tagsOf(data).find(t=>t.id===tagId);setDialog(old=>({...old,tagId,...(old.type==='event'&&tag?{color:tag.color}:{})}));}}><option value="">No tag</option>{tagsOf(data).map(tag=><option key={tag.id} value={tag.id} disabled={tag.id!==dialog.tagId&&tagMembers(data,tag.id).length>=TAG_ITEM_LIMIT}>{tag.name}{tag.id!==dialog.tagId&&tagMembers(data,tag.id).length>=TAG_ITEM_LIMIT?' · full':''}</option>)}</select></label>{dialog.type==='event'&&dialog.recurrence&&<p className="muted">Tag changes apply to the entire series, including its default color. You can choose a different event color after selecting a tag.</p>}{!tagsOf(data).length&&<p className="muted">Create tags in Account settings → Tags. Tag selection is optional.</p>}</>}
+            {paid && <><label>Tag<select value={dialog.tagId||''} onChange={e=>{const tagId=e.target.value||null,tag=tagsOf(data).find(t=>t.id===tagId);setDialog(old=>({...old,tagId,...(old.type==='event'&&tag?{color:tag.color}:{})}));}}><option value="">No tag</option>{tagsOf(data).map(tag=><option key={tag.id} value={tag.id} disabled={tagFull(tag)}>{tag.name}{tagFull(tag)?' · full':''}</option>)}</select></label>{dialog.type==='event'&&dialog.recurrence&&<p className="muted">Tag changes apply to the entire series, including its default color. You can choose a different event color after selecting a tag.</p>}{!tagsOf(data).length&&<p className="muted">Create tags in Account settings → Tags. Tag selection is optional.</p>}</>}
             {error && <p className="error" role="alert">{error}</p>}
             <div className="row actions">
               {dialog.id && (

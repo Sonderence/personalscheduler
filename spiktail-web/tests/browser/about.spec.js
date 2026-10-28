@@ -8,7 +8,7 @@ test('public overview loads without authentication, renders its assets, and work
   await expect(page.getByRole('heading',{level:1})).toHaveText('Calm thedaily buzz.');
   await expect(page.getByText('This overview is open to everyone.',{exact:false})).toBeVisible();
   await expect(page.getByRole('heading',{name:'Request access or sign in.'})).toBeVisible();
-  expect((await page.locator('.about-page').innerText()).match(/beta/gi)).toHaveLength(1);await expect(page.locator('.about-beta-panel')).toContainText('To request private beta access');
+  await expect(page.locator('.about-page')).not.toContainText('private beta');await expect(page.locator('.about-beta-panel')).toContainText('To request private login access, contact the project owner via email using the contact details on the résumé');await expect(page.locator('.about-facts')).toContainText('9Free themes');await expect(page.locator('#case-study')).toContainText('Informal conversations');await expect(page.locator('#case-study a')).toHaveCount(3);
   for(const width of [1440,390,320]){
     await page.setViewportSize({width,height:900});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -16,7 +16,7 @@ test('public overview loads without authentication, renders its assets, and work
     const images=page.locator('.about-page img');
     for(const img of await images.all()){await img.scrollIntoViewIfNeeded();await expect.poll(()=>img.evaluate(el=>el.complete && el.naturalWidth>0)).toBe(true);}
     await summary.click();await page.evaluate(()=>window.scrollTo(0,0));
-    await page.screenshot({path:testInfo.outputPath(`about-${width}.png`),fullPage:true});
+    await page.screenshot({path:testInfo.outputPath(`about-${width}.png`),fullPage:true});if(width===1440)await page.locator('#case-study').screenshot({path:testInfo.outputPath('ux-case-study.png')});
   }
   expect(apiCalls).toEqual([]);
   await page.reload();await expect(page.getByRole('heading',{level:1})).toBeVisible();
@@ -34,6 +34,7 @@ test('overview is reachable from login, supports keyboard navigation, and return
   await expect(page.getByRole('heading',{level:1})).toBeVisible();
   await page.keyboard.press('Tab');await expect(page.getByRole('link',{name:'Skip to content'})).toBeFocused();
   await page.keyboard.press('Enter');await expect(page.locator('#about-main')).toBeFocused();
+  await page.getByRole('link',{name:'Read the case study',exact:true}).click();await expect(page).toHaveURL(/#case-study$/);await expect(page.getByRole('heading',{name:'Making the day easier to scan.'})).toBeInViewport();
   await page.getByRole('link',{name:'Features',exact:true}).click();await expect(page).toHaveURL(/#features$/);
   await page.getByRole('link',{name:'Sign in',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Log in',exact:true})).toBeVisible();

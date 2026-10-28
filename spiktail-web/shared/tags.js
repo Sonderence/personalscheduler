@@ -6,20 +6,30 @@ export const tagLimit=tier=>tier==='pro'?10:tier==='premium'?5:0;
 export const tagsOf=data=>data.tags===undefined?[]:data.tags;
 export const tagNameKey=name=>typeof name==='string'?name.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase():'';
 export const tagMembers=(data,id)=>[...data.events.map(item=>({field:'events',item})),...data.tasks.map(item=>({field:'tasks',item}))].filter(({item})=>item.tagId===id);
-export function validateTags(data,check){
+// Use the server's current instant in the device's validated IANA time zone.
+// Calendar dates/times are device-local throughout the existing app.
+export function tagClock(now,timeZone){
+  if(typeof timeZone!=='string'||timeZone.length>100)throw new Error('Invalid time zone.');
+  const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));
+  return new Date(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}`);
+}
+export function activeTagCount(data,id,now=new Date()){
+  const group=tagGroups(data,id,now);return group.events.length+group.daily.length+group.global.length;
+}
+export function validateTags(data,check,now=new Date()){
   const tags=tagsOf(data);check(Array.isArray(tags)&&tags.length<=10,'Create up to ten tags.');
-  const ids=new Set(),names=new Set(),counts=new Map();
+  const ids=new Set(),names=new Set();
   for(const tag of tags){
     check(tag&&typeof tag.id==='string'&&/^tag:[a-zA-Z0-9_-]{1,64}$/.test(tag.id)&&!ids.has(tag.id),'Invalid or duplicate tag.');
     check(typeof tag.name==='string'&&Array.from(tag.name.trim()).length>=1&&Array.from(tag.name).length<=12&&!names.has(tagNameKey(tag.name)),'Tag names must be unique and 1–12 characters.');
     check(Object.hasOwn(EVENT_COLORS,tag.color)&&Object.keys(tag).every(k=>['id','name','color'].includes(k)),'Invalid tag color or fields.');
-    ids.add(tag.id);names.add(tagNameKey(tag.name));counts.set(tag.id,0);
+    ids.add(tag.id);names.add(tagNameKey(tag.name));
   }
   for(const item of [...data.events,...data.tasks]){
     check(!Object.hasOwn(item,'tagIds')&&!Object.hasOwn(item,'tags'),'Assign at most one tag to an item.');
     check(item.tagId===undefined||item.tagId===null||typeof item.tagId==='string'&&ids.has(item.tagId),'Choose an existing tag or no tag.');
-    if(item.tagId){const count=counts.get(item.tagId)+1;check(count<=TAG_ITEM_LIMIT,`Assign up to ${TAG_ITEM_LIMIT} items per tag; a recurring series counts once.`);counts.set(item.tagId,count);}
   }
+  for(const tag of tags)check(activeTagCount(data,tag.id,now)<=TAG_ITEM_LIMIT,`Assign up to ${TAG_ITEM_LIMIT} active items per tag; a recurring series counts once. Past events and completed tasks do not count.`);
 }
 export function validateTagTier(next,current,tier,check){
   const tags=tagsOf(next),old=tagsOf(current),same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
