@@ -3,17 +3,31 @@ import assert from 'node:assert/strict';
 import { validateState } from '../shared/validation.js';
 import { retainedTasks } from '../shared/calendar.js';
 import { makeRecurrence, upcomingOccurrence } from '../shared/recurrence.js';
-import { tagGroups, deleteTag, removeTagAssignment, applySeriesTag, cadence } from '../shared/tags.js';
+import { tagGroups, deleteTag, removeTagAssignment, applySeriesTag, cadence, activeTagCount, tagClock } from '../shared/tags.js';
 const tag={id:'tag:work',name:'Work',color:'Green'};
 const event=(id,extra={})=>({id,title:id,date:'2026-10-28',start:'14:00',end:'15:00',description:'',global:false,repeat:'none',color:'Red',tagId:tag.id,...extra});
 const task=(id,extra={})=>({id,title:id,date:'2026-10-28',global:false,repeat:'none',description:'',tagId:tag.id,...extra});
 const data=(extra={})=>({theme:'Spiketail',events:[],tasks:[],history:[],tags:[tag],...extra});
 const now=new Date('2026-10-28T10:30:00');
-test('tag registry enforces unique short names, one existing tag, valid colors and a thirty-record capacity',()=>{
+test('only active assignments consume capacity and completion frees space without deleting associations',()=>{
+  const tasks=Array.from({length:30},(_,i)=>task('active'+i,{global:true}));
+  const state=data({tasks:[...tasks,...Array.from({length:40},(_,i)=>task('done'+i,{done:{'2026-10-28':true}}))],events:Array.from({length:40},(_,i)=>event('past'+i,{date:'2026-10-27'}))});
+  validateState(state,now);assert.equal(activeTagCount(state,tag.id,now),30);assert.equal(state.tasks.length,70);assert.equal(state.events.length,40);
+  assert.throws(()=>validateState({...state,tasks:state.tasks.map(t=>t.id==='done0'?{...t,done:{}}:t)},now),/30 active/);
+  state.tasks[0].completedAt=now.getTime();assert.equal(activeTagCount(state,tag.id,now),29);validateState({...state,tasks:[...state.tasks,task('replacement')]},now);
+});
+test('capacity follows server time in the device time zone at day and event boundaries',()=>{
+  const instant=new Date('2026-10-29T01:30:00Z');const local=tagClock(instant,'America/Chicago');
+  assert.equal(local.getDate(),28);assert.equal(local.getHours(),20);assert.equal(local.getMinutes(),30);
+  const state=data({events:[event('ongoing',{start:'20:00',end:'21:00'})],tasks:[task('today')]});
+  assert.equal(activeTagCount(state,tag.id,local),2);assert.equal(activeTagCount(state,tag.id,tagClock(instant,'UTC')),0);assert.throws(()=>tagClock(instant,'invalid-zone'));
+  assert.equal(activeTagCount(data({events:[event('ends',{start:'10:00',end:'10:30'})]}),tag.id,now),0);
+});
+test('tag registry enforces unique short names, one existing tag, valid colors and a thirty-active-item capacity',()=>{
   validateState(data({tags:[tag,{id:'tag:other',name:'Family',color:'Green'}]}));
   for(const other of [{...tag,id:'tag:other',name:'  WORK '},{...tag,id:'tag:other',name:'Thirteen chars'},{...tag,id:'tag:other',color:'invented'}])assert.throws(()=>validateState(data({tags:[tag,other]})));
   for(const extra of [{tagId:'tag:unknown'},{tagId:[tag.id]},{tagIds:[tag.id]}])assert.throws(()=>validateState(data({events:[event('a',extra)]})));
-  const tasks=Array.from({length:30},(_,i)=>task('t'+i));validateState(data({tasks}));assert.throws(()=>validateState(data({tasks:[...tasks,task('overflow')]})),/30/);
+  const tasks=Array.from({length:30},(_,i)=>task('t'+i));validateState(data({tasks}),now);assert.throws(()=>validateState(data({tasks:[...tasks,task('overflow')]}),now),/30/);
 });
 test('groups active events and incomplete tasks once per series; expired dated tasks use the existing retention rule',()=>{
   const series=event('series',{start:'09:00',end:'10:00'});series.recurrence=makeRecurrence('daily',series.date);

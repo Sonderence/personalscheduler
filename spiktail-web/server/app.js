@@ -1,4 +1,4 @@
-import { validateTagTier } from '../shared/tags.js';
+import { validateTagTier, tagClock } from '../shared/tags.js';
 import express from 'express';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
@@ -242,7 +242,8 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
     res.json(row);
   });
   app.put('/api/state',session,async(req,res) => {
-    const data=validateState(req.body.data);
+    let localNow;try{localNow=tagClock(now(),req.body.timeZone??'UTC');}catch{requireValue(false,'Choose a valid time zone.');}
+    const data=validateState(req.body.data,localNow);
     requireValue(Number.isSafeInteger(req.body.revision) && req.body.revision >= 0,'Invalid revision.');
     const current=checked(await db.from('account_state').select('data,revision').eq('user_id',req.account).single());
     validateTierPreferences(data,current.data,req.access.effectiveTier,requireValue);
