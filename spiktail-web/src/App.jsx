@@ -6,7 +6,7 @@ import './agenda.css';
 import { SpiketailLogo } from "./SpiketailLogo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DatePicker } from './DatePicker';
-import { eventColor, defaultEventTime, eventSegment, nextDate } from '../shared/calendar';
+import { eventColor, defaultEventTime, eventSegment, nextDate, eventDescriptionPreview } from '../shared/calendar';
 import { expandEvents, eventDetails, changeSeries, makeRecurrence, recurrenceEqual } from '../shared/recurrence';
 import { validateState } from '../shared/validation';
 import { RecurrenceSettings } from './RecurrenceSettings';
@@ -419,7 +419,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
     return tasks.map((task) => {
       const done = task.global ? Boolean(task.completedAt) : Boolean(task.done?.[day]);
       return (
-        <div className="task" key={task.id}>
+        <div className={`task${task.global?' global-task':''}`} key={task.id}>
           <input
             type="checkbox"
             checked={done}
@@ -427,7 +427,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
             onChange={() => toggle(task, day)}
           />
           <span className={done ? "done" : ""}>
-            {task.title}
+            <span className="task-title" title={task.title}>{task.title}</span>
             {!task.global && task.repeat !== "none" && <small>↻ {task.repeat}</small>}
           </span>
           <button aria-label={`Delete ${task.title}`} onClick={() => remove("tasks", task.id)}>×</button>
@@ -437,6 +437,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
   }
 
   function eventButton(event, style = {}) {
+    const preview=view==='day'?eventDescriptionPreview(event):null;
     return (
       <button
         key={event.id}
@@ -450,6 +451,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
         {view !== "month" && (
           <small>{formatTime(event.start)} – {formatTime(event.end)}{event.endNextDay ? ' (next day)':''}</small>
         )}
+        {preview && <small className="event-description">{preview}</small>}
       </button>
     );
   }
@@ -522,7 +524,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
         </div>
       </header>
 
-      {paid && <DailyBrief data={data} onReview={reviewToday}/>}
+      {paid && view==='week' && <DailyBrief data={data} onReview={reviewToday}/>}
 
       <div className="toolbar">
         <div>
@@ -569,7 +571,9 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
             <button key={name} className={view === name ? "active" : ""} onClick={() => {
                 if (name !== view) {
                   const current = new Date();
-                  if (name === "week") {
+                  if (name === "day") {
+                    setDate(key(current));
+                  } else if (name === "week") {
                     setDate(key(move(current, -current.getDay())));
                   } else if (name === "month") {
                     setDate(key(current));setMonthOffset(0);
@@ -639,13 +643,13 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
                         onClick={() => open("event", { date: dayKey })}
                       ><AddLabel labelClassName="event-label">Event</AddLabel></button>
                     </div>
-                    {visibleEvents
-                      .filter((event) => eventSegment(event,dayKey))
-                      .sort((a, b) => eventSegment(a,dayKey).start-eventSegment(b,dayKey).start)
-                      .map((event) => eventButton(event))}
+                    {(()=>{
+                      const events=visibleEvents.filter(event=>eventSegment(event,dayKey)).sort((a,b)=>eventSegment(a,dayKey).start-eventSegment(b,dayKey).start);
+                      return <>{events.slice(0,3).map(event=>eventButton(event))}{events.length>3 && <button className="more-tasks more-events" onClick={()=>{setDate(dayKey);setView('day');}}>View all {events.length} events</button>}</>;
+                    })()}
                     {view === "week" && (
                       <>
-                        <p className="muted">Today’s tasks</p>
+                        <p className="muted">Daily tasks</p>
                         {taskList(dailyTasks(dayKey).slice(0, 3), dayKey)}
                         {dailyTasks(dayKey).length > 3 && (
                           <button

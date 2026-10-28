@@ -7,7 +7,8 @@ test('public overview loads without authentication, renders its assets, and work
   await expect(page).toHaveTitle('Spiketail — Product overview');
   await expect(page.getByRole('heading',{level:1})).toHaveText('Calm thedaily buzz.');
   await expect(page.getByText('This overview is open to everyone.',{exact:false})).toBeVisible();
-  await expect(page.getByRole('heading',{name:'A live product. A small first audience.'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Request access or sign in.'})).toBeVisible();
+  expect((await page.locator('.about-page').innerText()).match(/beta/gi)).toHaveLength(1);await expect(page.locator('.about-beta-panel')).toContainText('To request private beta access');
   for(const width of [1440,390,320]){
     await page.setViewportSize({width,height:900});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -34,7 +35,7 @@ test('overview is reachable from login, supports keyboard navigation, and return
   await page.keyboard.press('Tab');await expect(page.getByRole('link',{name:'Skip to content'})).toBeFocused();
   await page.keyboard.press('Enter');await expect(page.locator('#about-main')).toBeFocused();
   await page.getByRole('link',{name:'Features',exact:true}).click();await expect(page).toHaveURL(/#features$/);
-  await page.getByRole('link',{name:'Beta sign in',exact:true}).click();
+  await page.getByRole('link',{name:'Sign in',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Log in',exact:true})).toBeVisible();
   await expect(page.getByRole('note')).toContainText('Only approved email addresses');
   await page.goto('/about/');await expect(page.getByRole('heading',{level:1})).toBeVisible();

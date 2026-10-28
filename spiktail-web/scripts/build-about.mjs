@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 const dist=new URL('../dist/',import.meta.url);
 const original=await readFile(new URL('index.html',dist),'utf8');
 const title='Spiketail — Product overview';
-const description='A personal calendar and task app with recurring events, nine dark themes, and private sync across devices. Explore the product and engineering behind Spiketail.';
+const description='Spiketail is an independent full-stack calendar and task project covering interaction design, secure accounts, recurring events, private synchronization, testing, and deployment.';
 const metadata=`<meta name="description" content="${description}" />
     <link rel="canonical" href="https://spiketailtasks.com/about" />
     <meta property="og:type" content="website" />

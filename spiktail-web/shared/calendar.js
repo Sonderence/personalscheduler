@@ -27,3 +27,9 @@ export function eventSegment(event,date){
   if(event.endNextDay && nextDate(event.date)===date && minutes(event.end)>0)return {start:0,end:minutes(event.end)};
   return null;
 }
+
+export function eventDescriptionPreview(event){
+  const minutes=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
+  if(minutes(event.end)+(event.endNextDay?1440:0)-minutes(event.start)<90||!event.description)return null;
+  const chars=Array.from(event.description);return chars.slice(0,30).join('')+(chars.length>30?'…':'');
+}
