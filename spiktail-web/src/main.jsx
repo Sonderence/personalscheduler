@@ -4,11 +4,12 @@ import './index.css'
 import Shell from './Shell.jsx'
 import { LegalPage } from './LegalPage.jsx'
 import { About } from './About.jsx'
+import { Preview } from './Preview.jsx'
 
 const legalPath=window.location.pathname.replace(/\/$/,'');
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    {legalPath==='/about' ? <About /> : ['/privacy','/terms'].includes(legalPath) ? <LegalPage kind={legalPath.slice(1)} /> : <Shell />}
+    {legalPath==='/about' ? <About /> : legalPath==='/try' ? <Preview /> : ['/privacy','/terms'].includes(legalPath) ? <LegalPage kind={legalPath.slice(1)} /> : <Shell />}
   </StrictMode>,
 )

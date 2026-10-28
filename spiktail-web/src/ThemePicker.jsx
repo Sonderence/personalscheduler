@@ -21,8 +21,8 @@ export function ThemeCard({name,selected,onSelect,custom,initialFocus=false}){
     <span className="theme-tile-state">{selected?'Selected':'Select theme'}</span>
   </button>;
 }
-export function ThemePicker({theme,onTheme,onClose,tier='free',data={},onData}){
-  return <div className="backdrop"><section className="dialog theme-dialog" role="dialog" aria-modal="true" aria-labelledby="theme-picker-title"><div className="theme-dialog-heading"><div><p className="tier-eyebrow">MAKE IT YOURS</p><h2 id="theme-picker-title">Choose your atmosphere.</h2><p className="muted">Select a theme to apply it. Your choice syncs with your account.</p></div><button aria-label="Close" onClick={onClose}>×</button></div>
+export function ThemePicker({theme,onTheme,onClose,tier='free',data={},onData,temporary=false}){
+  return <div className="backdrop"><section className="dialog theme-dialog" role="dialog" aria-modal="true" aria-labelledby="theme-picker-title"><div className="theme-dialog-heading"><div><p className="tier-eyebrow">MAKE IT YOURS</p><h2 id="theme-picker-title">Choose your atmosphere.</h2><p className="muted">{temporary?'Select a theme to apply it for this preview. Your choice resets on refresh.':'Select a theme to apply it. Your choice syncs with your account.'}</p></div><button aria-label="Close" onClick={onClose}>×</button></div>
     <div role="radiogroup" aria-label="Theme selection">
       <section className="theme-collection"><h3>Elements <span className="tier-tag">Free</span></h3><p className="muted">The original nine. Familiar elements, each with its own mood.</p><div className="theme-grid">{ELEMENT_THEMES.map(name=><ThemeCard key={name} name={name} selected={theme===name} onSelect={onTheme}/>)}</div></section>
       {premiumTier(tier) && <section className="theme-collection"><h3>Fantasy <span className="tier-tag premium-tag">Premium</span></h3><p className="muted">Nine new worlds. Included with Premium and Pro.</p><div className="theme-grid">{FANTASY_THEMES.map(name=><ThemeCard key={name} name={name} selected={theme===name} onSelect={onTheme}/>)}</div></section>}
