@@ -1,3 +1,5 @@
+import { TagPill } from './Tags';
+import { tagsOf, tagMembers, TAG_ITEM_LIMIT, applySeriesTag } from '../shared/tags';
 import { DailyAgenda } from './DailyAgenda';
 import { DailyBrief } from './DailyBrief';
 import { agendaForDate } from '../shared/agenda';
@@ -6,7 +8,7 @@ import './agenda.css';
 import { SpiketailLogo } from "./SpiketailLogo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DatePicker } from './DatePicker';
-import { eventColor, defaultEventTime, eventSegment, nextDate, eventDescriptionPreview } from '../shared/calendar';
+import { eventColor, defaultEventTime, eventSegment, nextDate, eventDescriptionPreview, retainedTasks } from '../shared/calendar';
 import { expandEvents, eventDetails, changeSeries, makeRecurrence, recurrenceEqual } from '../shared/recurrence';
 import { validateState } from '../shared/validation';
 import { RecurrenceSettings } from './RecurrenceSettings';
@@ -279,18 +281,12 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
 
   useEffect(() => {
     function cleanup() {
-      const now = Date.now();
+      const now = new Date();
       const current = key(new Date());
       setToday(current);
       setData((old) => ({
         ...old,
-        tasks: old.tasks.filter((task) =>
-          task.global
-            ? !task.completedAt || now - task.completedAt < 86400000
-            : task.repeat !== "none" ||
-              task.date >= current ||
-              task.done?.[task.date]
-        ),
+        tasks: retainedTasks(old.tasks,now),
       }));
     }
     cleanup();
@@ -332,6 +328,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
       description: "",
       color: defaultColor(data),
       repeat: "none",
+      tagId: null,
       global: false,
       ...extra,
       date:type==='event' && !extra.id && !extra.start ? nextDate(initialDate,times.dateOffset) : initialDate,
@@ -346,7 +343,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
       setError("Choose a positive duration of up to 24 hours. Select ‘Ends next day’ for an overnight event.");
       return;
     }
-    if (dialog.type === "task" && !dialog.global && dialog.date < today) {
+    if (dialog.type === "task" && !dialog.global && dialog.date < today && (!dialog.id || data.tasks.find(t=>t.id===dialog.id)?.date!==dialog.date)) {
       setError("Choose today or a future date for a daily task.");
       return;
     }
@@ -357,7 +354,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
       id: dialog.id || crypto.randomUUID(),
     };
     if(dialog.type==='event'){
-      const clean={id:dialog.seriesId || item.id,type:'event',global:false,repeat:'none',...eventDetails(item),recurrence:dialog.recurrence || null,exceptions:{}};
+      const clean={id:dialog.seriesId || item.id,type:'event',global:false,repeat:'none',...eventDetails(item),tagId:item.tagId||null,recurrence:dialog.recurrence || null,exceptions:{}};
       if(dialog.seriesId){
         const source=data.events.find(e=>e.id===dialog.seriesId);
         const changed=!recurrenceEqual(source?.recurrence,clean.recurrence);
@@ -365,13 +362,8 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
       }else commitEvents(dialog.id?data.events.map(e=>e.id===dialog.id?clean:e):[...data.events,clean]);
       return;
     }
-    setData((old) => ({
-      ...old,
-      [field]: dialog.id
-        ? old[field].map((entry) => entry.id === item.id ? item : entry)
-        : [...old[field], item],
-    }));
-    setDialog(null);
+    const next={...data,[field]:dialog.id?data[field].map(entry=>entry.id===item.id?item:entry):[...data[field],item]};
+    try{validateState(next);setData(old=>({...old,[field]:next[field]}));setDialog(null);}catch(e){setError(e.message);}
   }
 
   function commitEvents(events){
@@ -382,7 +374,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
     if(dialog.seriesId){setError('');setSeriesAction({action:'delete',seriesId:dialog.seriesId,originalDate:dialog.occurrenceDate,scope:'this'});}
     else{remove('events',dialog.id);setDialog(null);}
   }
-  function applySeries(){try{commitEvents(changeSeries(data.events,seriesAction));}catch(e){setError(e.message);}}
+  function applySeries(){try{commitEvents(changeSeries(seriesAction.action==='save'?applySeriesTag(data.events,seriesAction.seriesId,seriesAction.edited):data.events,seriesAction));}catch(e){setError(e.message);}}
 
   function remove(field, id) {
     setData((old) => ({
@@ -427,7 +419,8 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
             onChange={() => toggle(task, day)}
           />
           <span className={done ? "done" : ""}>
-            <span className="task-title" title={task.title}>{task.title}</span>
+            {paid?<button className="task-title task-edit" title={task.title} aria-label={'Edit '+task.title} onClick={()=>open('task',task)}>{task.title}</button>:<span className="task-title" title={task.title}>{task.title}</span>}
+            {view==='day'&&paid&&<TagPill tag={tagsOf(data).find(t=>t.id===task.tagId)}/>}
             {!task.global && task.repeat !== "none" && <small>↻ {task.repeat}</small>}
           </span>
           <button aria-label={`Delete ${task.title}`} onClick={() => remove("tasks", task.id)}>×</button>
@@ -447,7 +440,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
         style={{ "--event": eventColor(event.color), ...style }}
         onClick={() => open("event", event)}
       >
-        <strong>{event.recurrence && <span aria-label="Repeating event">↻ </span>}{event.title}</strong>
+        <strong>{event.recurrence && <span aria-label="Repeating event">↻ </span>}{event.title}{view==='day'&&paid&&<TagPill tag={tagsOf(data).find(t=>t.id===event.tagId)}/>}</strong>
         {view !== "month" && (
           <small>{formatTime(event.start)} – {formatTime(event.end)}{event.endNextDay ? ' (next day)':''}</small>
         )}
@@ -672,7 +665,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
           )}
         </main>
 
-        {view === 'day' && paid && <DailyAgenda day={date} agenda={dayAgenda} renderTasks={taskList} expanded={data.preferences?.agenda?.expanded!==false} onExpanded={expanded=>setData(old=>({...old,preferences:{...old.preferences,agenda:{...old.preferences?.agenda,expanded}}}))} onAddDaily={()=>open('task')} onAddGlobal={()=>open('task',{global:true})} onReminderSettings={onReminderSettings}/>}
+        {view === 'day' && paid && <DailyAgenda day={date} agenda={dayAgenda} renderTasks={taskList} expanded={data.preferences?.agenda?.expanded!==false} onExpanded={expanded=>setData(old=>({...old,preferences:{...old.preferences,agenda:{...old.preferences?.agenda,expanded}}}))} onAddDaily={()=>open('task')} onAddGlobal={()=>open('task',{global:true})} onReminderSettings={onReminderSettings} tags={paid?tagsOf(data):[]}/>}
         {view === "day" && !paid && (
           <aside className="daily-sidebar">
             <section className="panel">
@@ -770,6 +763,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
                 </select>
               </label>
             )}
+            {paid && <><label>Tag<select value={dialog.tagId||''} onChange={e=>{const tagId=e.target.value||null,tag=tagsOf(data).find(t=>t.id===tagId);setDialog(old=>({...old,tagId,...(old.type==='event'&&tag?{color:tag.color}:{})}));}}><option value="">No tag</option>{tagsOf(data).map(tag=><option key={tag.id} value={tag.id} disabled={tag.id!==dialog.tagId&&tagMembers(data,tag.id).length>=TAG_ITEM_LIMIT}>{tag.name}{tag.id!==dialog.tagId&&tagMembers(data,tag.id).length>=TAG_ITEM_LIMIT?' · full':''}</option>)}</select></label>{dialog.type==='event'&&dialog.recurrence&&<p className="muted">Tag changes apply to the entire series, including its default color. You can choose a different event color after selecting a tag.</p>}{!tagsOf(data).length&&<p className="muted">Create tags in Account settings → Tags. Tag selection is optional.</p>}</>}
             {error && <p className="error" role="alert">{error}</p>}
             <div className="row actions">
               {dialog.id && (

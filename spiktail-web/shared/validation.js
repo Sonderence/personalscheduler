@@ -1,3 +1,4 @@
+import { validateTags } from './tags.js';
 import { EVENT_COLORS, LEGACY_EVENT_COLORS } from './calendar.js';
 import { occurrenceDates, occurrenceExists, firstOccurrence } from './recurrence.js';
 import { validatePreferences } from './preferences.js';
@@ -90,6 +91,7 @@ export function validateState(value) {
     }
   }
   for (const h of value.history) requireValue(h && text(h.id,1,200) && text(h.taskId,1,100) && text(h.title,1,200) && dateValid(h.date) && Number.isSafeInteger(h.at) && h.at > 0, 'Invalid completion history.');
+  validateTags(value,requireValue);
   // Only known top-level fields persist; no account identifiers are accepted here.
-  return { events: value.events, tasks: value.tasks, history: value.history, theme: normalizeTheme(value.theme), ...(value.customThemes===undefined?{}:{customThemes:value.customThemes}), ...(value.preferences===undefined?{}:{preferences:value.preferences}), ...(value.importDismissed===undefined?{}:{importDismissed:value.importDismissed}) };
+  return { events: value.events, tasks: value.tasks, history: value.history, theme: normalizeTheme(value.theme), ...(value.tags===undefined?{}:{tags:value.tags}), ...(value.customThemes===undefined?{}:{customThemes:value.customThemes}), ...(value.preferences===undefined?{}:{preferences:value.preferences}), ...(value.importDismissed===undefined?{}:{importDismissed:value.importDismissed}) };
 }

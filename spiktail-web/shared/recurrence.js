@@ -117,6 +117,24 @@ export function expandEvents(events,from,to){
   }
   return result;
 }
+/** Find one future/ongoing occurrence without expanding an unbounded series. */
+export function upcomingOccurrence(series,now=new Date()){
+  const today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+  const end=e=>new Date(`${e.endNextDay?nextDate(e.date):e.date}T${e.end}:00`).getTime();
+  if(!series.recurrence)return end(series)>now.getTime()?series:null;
+  const overrides=Object.entries(series.exceptions||{}).filter(([,e])=>e&&end(e)>now.getTime()).map(([date,e])=>instance(series,date,e));
+  const r=series.recurrence,through=r.end==='until'?r.until:'9999-12-31';
+  const first=Math.max(0,periodIndex(series,nextDate(today,-1))-1),last=periodIndex(series,through)+1;
+  let ordinary=null,rank;
+  outer:for(let p=first;p<=last;p++)for(const date of candidates(series,p)){
+    if(date>through)break outer;
+    if(r.end==='count'){rank=rank===undefined?occurrenceRank(series,date):rank+1;if(rank===null||rank>r.count)break outer;}
+    if(Object.hasOwn(series.exceptions||{},date))continue;
+    const e=instance(series,date);
+    if(end(e)>now.getTime()){ordinary=e;break outer;}
+  }
+  return [...overrides,...(ordinary?[ordinary]:[])].sort((a,b)=>(a.date+'T'+a.start).localeCompare(b.date+'T'+b.start))[0]||null;
+}
 function prefix(series,cut){
   if(occurrenceRank(series,cut)===1)return null;
   return {...series,recurrence:{...series.recurrence,end:'until',until:nextDate(cut,-1)},exceptions:Object.fromEntries(Object.entries(series.exceptions||{}).filter(([d])=>d<cut))};
