@@ -1,3 +1,4 @@
+import { validateTagTier } from '../shared/tags.js';
 import express from 'express';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
@@ -245,6 +246,7 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
     requireValue(Number.isSafeInteger(req.body.revision) && req.body.revision >= 0,'Invalid revision.');
     const current=checked(await db.from('account_state').select('data,revision').eq('user_id',req.account).single());
     validateTierPreferences(data,current.data,req.access.effectiveTier,requireValue);
+    validateTagTier(data,current.data,req.access.effectiveTier,requireValue);
     const ownsCustom=req.access.effectiveTier==='pro' && data.customThemes?.some(t=>t.id===data.theme);
     if(!ownsCustom && !themeAllowed(data.theme,req.access.effectiveTier)){
       // A Free preview can retain its owner's saved Fantasy preference without

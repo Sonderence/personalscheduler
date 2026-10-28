@@ -44,6 +44,28 @@ async function fixture(t,{production=false,now}={}){
   return {db,request,calls,emails,user,auth};
 }
 test('anonymous and expired cookies cannot read private data',async t=>{const {request,db}=await fixture(t);assert.equal((await request('/state',{cookie:false})).status,401);db.tables.app_sessions[0].last_active=Date.now()-IDLE_MS;assert.equal((await request('/state')).status,401);});
+test('tags enforce tier limits, capacity, references and account isolation on the server',async t=>{
+  const {request,db}=await fixture(t);let revision=0;
+  const save=async data=>{const res=await request('/state',{method:'PUT',body:{data,revision}});if(res.ok)revision++;return res;};
+  const tags=Array.from({length:10},(_,i)=>({id:'tag:t'+i,name:'Group '+i,color:'Green'}));
+  const task=(id,tagId=tags[0].id)=>({id,title:id,date:'2026-10-28',description:'',global:true,repeat:'none',tagId});
+  assert.equal((await save({...blank(),tags:tags.slice(0,1)})).status,403);
+  db.owner='A';await request('/admin/preview',{method:'POST',body:{tier:'premium'}});
+  assert.equal((await save({...blank(),tags:tags.slice(0,5)})).status,200);
+  assert.equal((await save({...blank(),tags:tags.slice(0,6)})).status,403);
+  await request('/admin/preview',{method:'POST',body:{tier:null}});
+  const state={...blank(),tags,tasks:Array.from({length:30},(_,i)=>task('t'+i))};assert.equal((await save(state)).status,200);
+  assert.equal((await save({...state,tasks:[...state.tasks,task('overflow')]})).status,400);
+  assert.equal((await save({...state,tasks:[task('unknown','tag:missing')]})).status,400);
+  assert.equal((await save({...state,tags:[...tags.slice(0,9),{...tags[9],name:'GROUP 0'}]})).status,400);
+  await request('/admin/preview',{method:'POST',body:{tier:'premium'}});assert.equal((await save(state)).status,200);
+  assert.equal((await save({...state,tags:tags.map((tag,i)=>i?tag:{...tag,name:'Changed'})})).status,403);
+  await request('/admin/preview',{method:'POST',body:{tier:'free'}});assert.equal((await save(state)).status,200);
+  assert.equal((await save({...state,tasks:[...state.tasks,task('new',tags[1].id)]})).status,403);
+  assert.equal(db.tables.account_state[1].data.theme,'Fire');assert.equal(db.tables.account_state[1].data.tags,undefined);
+  await request('/admin/preview',{method:'POST',body:{tier:null}});
+  const detached={...blank(),tags:tags.slice(1),tasks:state.tasks.map(task=>({...task,tagId:null}))};assert.equal((await save(detached)).status,200);assert.equal(db.tables.account_state[0].data.tasks.length,30);
+});
 test('custom themes and preferences enforce tiers, preserve lower-tier previews and remain account isolated',async t=>{
   const {request,db}=await fixture(t);const custom={id:'custom:mine',name:'My forest',primary:'Metal',secondary:'Forest'};
   let revision=0;

@@ -1,3 +1,4 @@
+import { premiumTier } from '../shared/tiers';
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { passwordValid, strength } from '../shared/validation';
@@ -103,7 +104,7 @@ export function AccountActions({account,onLogout,onName}) {
     {mode==='delete'?<div className="delete-actions"><button type="button" disabled={busy} onClick={()=>setMode('')}>No, keep account</button><button className="danger" disabled={busy||fields.confirmation!=='delete'}>{busy?'Deleting…':'Yes'}</button></div>:<button className="primary" disabled={busy}>Save</button>}
     </form></section></div>}</>;
 }
-export function Profile({account,onLogout,theme,onTheme,history,hasUnsaved=false,onSettings,data,onData}) {
+export function Profile({account,onLogout,theme,onTheme,history,hasUnsaved=false,onSettings,data,onData,onTags}) {
   const [mode,setMode]=useState(''),[error,setError]=useState(''),[open,setOpen]=useState(false);
   const profileRoot=useRef(null);
   useEffect(()=>{if(!open)return;function outside(e){if(!profileRoot.current?.contains(e.target))setOpen(false);}document.addEventListener('pointerdown',outside);document.addEventListener('focusin',outside);return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('focusin',outside);};},[open]);
@@ -113,6 +114,7 @@ export function Profile({account,onLogout,theme,onTheme,history,hasUnsaved=false
       <button onClick={()=>{setOpen(false);onSettings();}}><svg className="settings-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m9 3-1 3-3 1-2 4 2 2v3l4 3 3-1 3 1 4-3v-3l2-2-2-4-3-1-1-3H9Z"/><circle cx="12" cy="11" r="3"/></svg>Account settings</button>
       {account.role==='admin' && <a className="admin-menu-link" href="/admin" onClick={e=>{if(hasUnsaved){e.preventDefault();setError('Wait for changes to sync or download them before opening Admin controls.');}}}>Admin controls <span aria-hidden="true">↗</span></a>}
       <button onClick={()=>{setMode('themes');setOpen(false);}}>Choose theme <span className="muted">· {themeName(theme,data)}</span></button>
+      {premiumTier(account.effectiveTier) && <button onClick={()=>{setOpen(false);onTags();}}>Tags</button>}
       <button onClick={()=>{setMode('history');setOpen(false);}}>Completion history</button>
       {hasUnsaved && <p className="muted">Unsaved edits will be discarded. Download a copy before logging out.</p>}
       <button onClick={async()=>{try{await api('/logout',{});onLogout();}catch(e){setError(e.message);}}}>{hasUnsaved?'Log out and discard unsaved changes':'Log out'}</button>

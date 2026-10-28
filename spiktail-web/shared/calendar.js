@@ -13,6 +13,10 @@ export const THEME_EVENT_COLOR = {
 export const eventColor = name => EVENT_COLORS[name] || LEGACY_EVENT_COLORS[name] || EVENT_COLORS.Green;
 export function dateKey(date){return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');}
 export function nextDate(value,days=1){const date=new Date(`${value}T12:00:00`);date.setDate(date.getDate()+days);return dateKey(date);}
+export function retainedTasks(tasks,now=new Date()){
+  const today=dateKey(now);
+  return tasks.filter(task=>task.global ? !task.completedAt||now.getTime()-task.completedAt<86400000 : task.repeat!=='none'||task.date>=today||task.done?.[task.date]);
+}
 const formatMinutes=minutes=>`${String(Math.floor(minutes/60)%24).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`;
 export function defaultEventTime(now=new Date()){
   const minutes=now.getHours()*60+now.getMinutes();

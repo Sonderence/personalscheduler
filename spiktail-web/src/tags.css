@@ -1,0 +1,10 @@
+.tag-pill{display:inline-flex;align-items:center;max-width:100%;border:1px solid var(--tag-color);border-radius:20px;padding:2px 8px;color:var(--text);background:var(--bg);gap:5px;font-size:11px;line-height:1.4;font-weight:500;white-space:nowrap;vertical-align:middle;}
+.task .tag-pill{flex:none;margin-top:5px;}.event .tag-pill{font-size:10px;margin-left:5px;padding:1px 5px;}.agenda-events .tag-pill{margin-top:5px;}
+.task .task-edit{display:block;width:100%;font:inherit;text-align:left;color:inherit;padding:0;border:0;border-radius:2px;background:none;}.task .task-edit:hover{text-decoration:underline;}
+.tag-settings-list{list-style:none;padding:0;margin:24px 0;}.tag-settings-list li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);}.tag-settings-list li>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.tags-page{max-width:1220px;margin:0 auto;padding:30px 28px 60px;line-height:1.6;}.tags-header{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:36px;}.tags-page>.heading{display:flex;align-items:center;justify-content:space-between;gap:18px;}.tag-group{margin-top:24px;}.tag-group h3{font-size:16px;font-weight:500;margin:24px 0 10px;}
+.tag-items{list-style:none;margin:0;padding:0;}.tag-items li{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:13px 0;border-bottom:1px solid var(--border);}.tag-items li>div{min-width:0;overflow-wrap:anywhere;}.tag-items strong{font-weight:500;}.tag-items small{display:block;color:var(--muted);font-size:12px;}.tag-items button{flex:none;}.tag-inactive{margin-top:22px;}.tag-inactive summary{cursor:pointer;color:var(--muted);font-size:12px;}
+@media(max-width:550px){.tags-page{padding:24px 18px;}.tag-items li{align-items:flex-start;flex-direction:column;gap:8px;}}
+
+.tag-pill::before{content:'';width:6px;height:6px;flex:none;border-radius:50%;background:var(--tag-color);}
+.tag-group>.heading{display:flex;align-items:center;justify-content:space-between;gap:16px;}.tag-group h2{margin:0;}.tag-group h2 .tag-pill{font-size:15px;}

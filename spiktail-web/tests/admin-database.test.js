@@ -67,6 +67,17 @@ test('owner identity, tier previews, and recovery remain separate in PostgreSQL'
     assert.equal((await db.query('select data from public.account_state where user_id=$1',[a])).rows[0].data.theme,custom.id);
     for(const bad of [{...data,theme:'custom:missing'},{...data,customThemes:[]},{...data,customThemes:Array(10).fill(custom)},{...data,customThemes:{}},{...data,preferences:[]}])await assert.rejects(()=>db.query('update public.account_state set data=$1 where user_id=$2',[JSON.stringify(bad),a]),/check constraint/);
   });
+  await t.test('optional tags and assignments persist in existing private state without a migration',async()=>{
+    const before=(await db.query('select data,revision from public.account_state where user_id=$1',[a])).rows[0];
+    const other=(await db.query('select data from public.account_state where user_id=$1',[b])).rows[0].data;
+    const tag={id:'tag:sample',name:'Sample',color:'Green'};
+    const data={...before.data,tags:[tag],tasks:[{id:'tagged-task',title:'Private task',date:'2026-10-28',global:true,repeat:'none',description:'',tagId:tag.id}]};
+    await db.query('update public.account_state set data=$1,revision=revision+1 where user_id=$2 and revision=$3',[JSON.stringify(data),a,before.revision]);
+    assert.deepEqual((await db.query('select data from public.account_state where user_id=$1',[a])).rows[0].data,data);
+    assert.deepEqual((await db.query('select data from public.account_state where user_id=$1',[b])).rows[0].data,other);
+    assert.equal((await db.query('update public.account_state set data=$1 where user_id=$2 and revision=$3 returning user_id',[JSON.stringify(before.data),a,before.revision])).rows.length,0);
+    for(const role of ['anon','authenticated']){await db.exec(`set role ${role}`);await assert.rejects(()=>db.query('select data from public.account_state where user_id=$1',[a]),/permission denied/);await db.exec('reset role');}
+  });
   await t.test('reminder claims arbitrate devices, protect private rows and expose only aggregate metrics',async()=>{
     const day=new Date().toISOString().slice(0,10);
     const results=await Promise.all(Array.from({length:5},()=>db.query('select public.claim_daily_brief($1,$2) ok',[a,day])));

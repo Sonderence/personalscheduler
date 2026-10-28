@@ -1,3 +1,4 @@
+import { TagManager } from './Tags';
 import { useState } from 'react';
 import { AccountActions } from './Account';
 import { SpiketailLogo } from './SpiketailLogo';
@@ -9,8 +10,8 @@ import { availableThemes, themeName, DEFAULT_EVENT_COLORS, INTERVALS, localSlot 
 
 export function Settings({account,onLogout,onName,data,onData,theme,onTheme,onBack,initialSection='account'}){
   const [section,setSection]=useState(initialSection);
-  return <main className="settings-page"><header className="settings-header"><SpiketailLogo/><button onClick={onBack}>← Back to calendar</button></header><div className="settings-layout"><nav className="settings-nav" aria-label="Settings sections"><h1>Settings</h1><button aria-current={section==='account'?'page':undefined} onClick={()=>setSection('account')}>Account settings</button><button aria-current={section==='themes'?'page':undefined} onClick={()=>setSection('themes')}>Theme settings</button><button aria-current={section==='notifications'?'page':undefined} onClick={()=>setSection('notifications')}>Notifications &amp; reminders</button></nav>
-    <div className="settings-content">{section==='account'?<section className="panel"><p className="tier-eyebrow">YOUR ACCOUNT</p><h2>Account settings</h2><p className="muted">@{account.username}</p><AccountActions account={account} onLogout={onLogout} onName={onName}/></section>:section==='notifications'?<NotificationSettings account={account} data={data} onData={onData}/>:<ThemeSettings account={account} data={data} onData={onData} theme={theme} onTheme={onTheme}/>}</div></div></main>;
+  return <main className="settings-page"><header className="settings-header"><SpiketailLogo/><button onClick={onBack}>← Back to calendar</button></header><div className="settings-layout"><nav className="settings-nav" aria-label="Settings sections"><h1>Settings</h1><button aria-current={section==='account'?'page':undefined} onClick={()=>setSection('account')}>Account settings</button><button aria-current={section==='themes'?'page':undefined} onClick={()=>setSection('themes')}>Theme settings</button><button aria-current={section==='notifications'?'page':undefined} onClick={()=>setSection('notifications')}>Notifications &amp; reminders</button><button aria-current={section==='tags'?'page':undefined} onClick={()=>setSection('tags')}>Tags</button></nav>
+    <div className="settings-content">{section==='account'?<section className="panel"><p className="tier-eyebrow">YOUR ACCOUNT</p><h2>Account settings</h2><p className="muted">@{account.username}</p><AccountActions account={account} onLogout={onLogout} onName={onName}/></section>:section==='tags'?<TagManager data={data} onData={onData} tier={account.effectiveTier}/>:section==='notifications'?<NotificationSettings account={account} data={data} onData={onData}/>:<ThemeSettings account={account} data={data} onData={onData} theme={theme} onTheme={onTheme}/>}</div></div></main>;
 }
 function ThemeSettings({account,data,onData,theme,onTheme}){
   const tier=account.effectiveTier,paid=premiumTier(tier),themes=availableThemes(data,tier);
