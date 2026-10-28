@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultEventTime, eventSegment, EVENT_COLORS, THEME_EVENT_COLOR } from '../shared/calendar.js';
+import { defaultEventTime, eventSegment, eventDescriptionPreview, EVENT_COLORS, THEME_EVENT_COLOR } from '../shared/calendar.js';
 import { validateState } from '../shared/validation.js';
 import { ALL_THEMES as THEMES } from '../shared/tiers.js';
 const at=(h,m,s=0)=>defaultEventTime(new Date(2026,9,25,h,m,s));
@@ -31,4 +31,12 @@ test('permanent import preference is retained and server-validated',()=>{
   assert.equal(validateState({...state,importDismissed:true}).importDismissed,true);
   assert.equal(validateState({...state,importDismissed:false}).importDismissed,false);
   assert.throws(()=>validateState({...state,importDismissed:'yes'}));
+});
+
+test('long-event descriptions use a 90-minute threshold and truncate at thirty Unicode characters',()=>{
+  const base={...event,start:'09:00',end:'10:30',endNextDay:false,description:'A'.repeat(31)};
+  assert.equal(eventDescriptionPreview(base),'A'.repeat(30)+'…');assert.equal(eventDescriptionPreview({...base,end:'10:29'}),null);
+  assert.equal(eventDescriptionPreview({...base,description:'Short description'}),'Short description');assert.equal(eventDescriptionPreview({...base,description:''}),null);
+  assert.equal(eventDescriptionPreview({...base,description:'🐉'.repeat(31)}),'🐉'.repeat(30)+'…');
+  assert.equal(eventDescriptionPreview({...base,start:'23:00',end:'00:30',endNextDay:true}),'A'.repeat(30)+'…');
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ALL_THEMES, ELEMENT_THEMES } from '../shared/tiers.js';
 import { THEME_EVENT_COLOR } from '../shared/calendar.js';
 import { THEME_PALETTES } from '../shared/theme-palettes.js';
-import { customPalette, DEFAULT_EVENT_COLORS, eventOptions, localSlot, randomTheme, randomizedData } from '../shared/preferences.js';
+import { customPalette, DEFAULT_EVENT_COLORS, eventOptions, localSlot, randomTheme, randomizedData, themeNameAvailable, repairThemeNames } from '../shared/preferences.js';
 import { validateState } from '../shared/validation.js';
 const blank=()=>({events:[],tasks:[],history:[],theme:'Spiketail'});
 const custom={id:'custom:example',name:'Night garden',primary:'Metal',secondary:'Forest'};
@@ -14,7 +14,7 @@ test('custom themes reuse existing colors, enforce readable combinations and val
   assert.equal(customPalette({primary:'__proto__',secondary:'constructor'}),null);
   assert.equal(validateState({...blank(),theme:custom.id,customThemes:[custom]}).theme,custom.id);
   assert.throws(()=>validateState({...blank(),theme:'custom:missing',customThemes:[custom]}));
-  assert.throws(()=>validateState({...blank(),customThemes:Array.from({length:10},(_,i)=>({...custom,id:'custom:'+i}))}));
+  assert.throws(()=>validateState({...blank(),customThemes:Array.from({length:10},(_,i)=>({...custom,id:'custom:'+i,name:'Night garden '+i}))}));
   assert.throws(()=>validateState({...blank(),customThemes:[custom,custom]}));
   assert.throws(()=>validateState({...blank(),customThemes:null}));
   assert.throws(()=>validateState({...blank(),customThemes:[{...custom,secondary:'#ffffff'}]}));
@@ -40,7 +40,7 @@ test('randomized bags are deterministic, use nine unique themes per cycle, and c
   assert.notEqual(randomTheme(['Fire','Ice'],'seed',0),randomTheme(['Fire','Ice'],'seed',1));
 });
 test('Pro favorites accept every built-in and custom theme, but reject single or duplicate choices',()=>{
-  const customThemes=Array.from({length:9},(_,i)=>({...custom,id:'custom:'+i}));
+  const customThemes=Array.from({length:9},(_,i)=>({...custom,id:'custom:'+i,name:'Night garden '+i}));
   const favorites=[...ALL_THEMES,...customThemes.map(t=>t.id)];
   const random={enabled:true,interval:24,seed:'seed',startSlot:0,lastSlot:0,favorites};
   const data={...blank(),customThemes,preferences:{random}};
@@ -59,4 +59,14 @@ test('local slots use midnight boundaries and catch up without overwriting a man
   const favorites={...data,customThemes:[custom],preferences:{random:{...r,favorites:[custom.id,'Dragon']}}};
   assert.ok([custom.id,'Dragon'].includes(randomizedData(favorites,'pro',after).theme));
   assert.ok(ELEMENT_THEMES.includes(randomizedData(favorites,'free',after).theme));
+});
+
+test('theme names are unique across built-in and custom palettes and legacy repairs preserve IDs and data',()=>{
+  const first={...custom,name:'Moon garden'},second={...custom,id:'custom:second',name:' MOON   garden '},third={...custom,id:'custom:third',name:'Moon garden (2)'};
+  const data={...blank(),theme:second.id,customThemes:[first,second,third]};
+  assert.equal(themeNameAvailable('forest',blank()),false);assert.equal(themeNameAvailable(' Moon  Garden ',{...blank(),customThemes:[first]}),false);
+  assert.throws(()=>validateState(data),/unique/);
+  const fixed=repairThemeNames(data);assert.equal(fixed.customThemes[1].name,'MOON   garden (3)');assert.equal(fixed.customThemes[2].name,third.name);assert.equal(fixed.theme,second.id);assert.equal(fixed.events,data.events);assert.equal(fixed.customThemes[1].secondary,second.secondary);assert.equal(data.customThemes[1].name,second.name);validateState(fixed);assert.equal(repairThemeNames(fixed),fixed);
+  const collision=repairThemeNames({...blank(),customThemes:[{...custom,name:' Fire '}]});assert.equal(collision.customThemes[0].name,'Fire (2)');validateState(collision);
+  assert.equal(themeNameAvailable(first.name,{...blank(),customThemes:[]}),true);
 });

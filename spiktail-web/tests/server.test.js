@@ -238,3 +238,12 @@ test('daily reminder claims are tier-gated, account-isolated, once daily and do 
   await request('/admin/preview',{method:'POST',body:{tier:'free'}});
   assert.equal((await request('/state',{method:'PUT',body:{revision:0,data:{...blank(),preferences:{agenda:{bannerEnabled:true}}}}})).status,403);
 });
+
+test('legacy duplicate theme names repair during scoped sync and new duplicates are rejected',async t=>{
+  const {request,db}=await fixture(t);db.owner='A';
+  const theme={id:'custom:first',name:'Night garden',primary:'Metal',secondary:'Forest'};
+  db.tables.account_state[0].data={...blank(),theme:'custom:second',customThemes:[theme,{...theme,id:'custom:second',name:' night GARDEN '}]};
+  const row=await (await request('/state')).json();assert.equal(row.revision,1);assert.equal(row.data.customThemes[1].name,'night GARDEN (2)');assert.equal(row.data.theme,'custom:second');assert.equal(db.tables.account_state[1].revision,0);
+  assert.equal((await request('/state',{method:'PUT',body:{revision:0,data:row.data}})).status,409);
+  assert.equal((await request('/state',{method:'PUT',body:{revision:1,data:{...row.data,customThemes:[theme,{...theme,id:'custom:second'}]}}})).status,400);
+});

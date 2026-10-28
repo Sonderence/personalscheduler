@@ -37,7 +37,7 @@ test('quiet brief opens today’s paid Day view without moving other views or ch
   await expect(page.getByRole('status').first()).toHaveText('Synced');await page.screenshot({path:testInfo.outputPath('daily-agenda-day.png'),fullPage:true});
   await agenda.getByRole('button',{name:'Delete Plan the next idea'}).click();await expect.poll(()=>c.data.tasks.some(t=>t.id==='global')).toBe(false);
   await summary.click();await expect.poll(()=>c.data.preferences?.agenda?.expanded).toBe(false);await page.reload();await expect(banner).toHaveCount(0);await page.getByRole('button',{name:'Day',exact:true}).click();await expect(page.locator('.daily-agenda')).not.toHaveAttribute('open');
-  await page.getByRole('button',{name:'Week',exact:true}).click();await expect(page.locator('.global-sidebar')).toBeVisible();await expect(page.locator('.agenda-sidebar')).toHaveCount(0);await expect(page.getByText('Today’s tasks',{exact:true})).toHaveCount(7);
+  await page.getByRole('button',{name:'Week',exact:true}).click();await expect(page.locator('.global-sidebar')).toBeVisible();await expect(page.locator('.agenda-sidebar')).toHaveCount(0);await expect(page.getByText('Daily tasks',{exact:true})).toHaveCount(7);
 });
 test('banner preferences do not remove the agenda and dismissal synchronizes to another device',async({page,context})=>{
   const c=cloud();await fixture(page,c);await page.goto('/');await page.getByRole('button',{name:'Dismiss daily agenda reminder'}).click();

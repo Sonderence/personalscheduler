@@ -3,7 +3,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { createHash, randomBytes, createHmac } from 'node:crypto';
 import { email, username, signup, passwordValid, text, requireValue, validateState } from '../shared/validation.js';
-import { validateTierPreferences } from '../shared/preferences.js';
+import { validateTierPreferences, repairThemeNames } from '../shared/preferences.js';
 import { briefClock } from '../shared/agenda.js';
 import { TIERS, themeAllowed, premiumTier } from '../shared/tiers.js';
 
@@ -231,7 +231,14 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
     res.clearCookie(cookie,cookieOptions).json({message:'Password changed. Log in again on each device.'});
   });
   app.get('/api/state',session,async(req,res) => {
-    res.json(checked(await db.from('account_state').select('data,revision').eq('user_id',req.account).single()));
+    let row=checked(await db.from('account_state').select('data,revision').eq('user_id',req.account).single());
+    const data=repairThemeNames(row.data);
+    if(data!==row.data){
+      // Preserve legacy themes and IDs; a conditional write cannot overwrite a concurrent edit.
+      const repaired=checked(await db.from('account_state').update({data,revision:row.revision+1}).eq('user_id',req.account).eq('revision',row.revision).select('data,revision').maybeSingle());
+      row=repaired||checked(await db.from('account_state').select('data,revision').eq('user_id',req.account).single());
+    }
+    res.json(row);
   });
   app.put('/api/state',session,async(req,res) => {
     const data=validateState(req.body.data);

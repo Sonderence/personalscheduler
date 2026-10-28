@@ -3,9 +3,26 @@ import { THEME_PALETTES } from './theme-palettes.js';
 import { EVENT_COLORS, THEME_EVENT_COLOR } from './calendar.js';
 
 export const DEFAULT_EVENT_COLORS=ELEMENT_THEMES.map(t=>THEME_EVENT_COLOR[t]);
+export const themeNameKey=name=>typeof name==='string'?name.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase():'';
+export const themeNameAvailable=(name,data)=>Boolean(themeNameKey(name))&&![...ALL_THEMES,'Grass',...customThemes(data).map(t=>t.name)].some(existing=>themeNameKey(existing)===themeNameKey(name));
 export const INTERVALS=[24,8,4,2,1];
 export const customId=id=>typeof id==='string' && /^custom:[a-zA-Z0-9_-]{1,64}$/.test(id);
 export const customThemes=data=>data.customThemes===undefined?[]:data.customThemes;
+export function repairThemeNames(data){
+  const list=customThemes(data),reserved=[...ALL_THEMES,'Grass'].map(themeNameKey);
+  const occupied=new Set([...reserved,...list.map(t=>themeNameKey(t.name))]),used=new Set(reserved);
+  let changed=false;
+  const repaired=list.map(theme=>{
+    let name=theme.name;
+    if(used.has(themeNameKey(name))){
+      let count=2;
+      do{const suffix=` (${count++})`;const chars=Array.from(theme.name.trim());while(chars.join('').length+suffix.length>40)chars.pop();name=chars.join('')+suffix;}while(occupied.has(themeNameKey(name)));
+      changed=true;occupied.add(themeNameKey(name));
+    }
+    used.add(themeNameKey(name));return name===theme.name?theme:{...theme,name};
+  });
+  return changed?{...data,customThemes:repaired}:data;
+}
 export const availableThemes=(data,tier)=>[...(premiumTier(tier)?ALL_THEMES:ELEMENT_THEMES),...(tier==='pro'?customThemes(data).map(t=>t.id):[])];
 export const themeName=(id,data)=>customThemes(data).find(t=>t.id===id)?.name||id;
 export const defaultColor=data=>THEME_EVENT_COLOR[customThemes(data).find(t=>t.id===data.theme)?.secondary||data.theme]||'Green';
@@ -25,9 +42,10 @@ export function customPalette(theme){
 export function validatePreferences(data,check){
   const list=customThemes(data);
   check(Array.isArray(list)&&list.length<=9,'Create up to nine custom themes.');
-  const ids=new Set();
+  const ids=new Set(),names=new Set([...ALL_THEMES,'Grass'].map(themeNameKey));
   for(const t of list){
     check(t && customId(t.id)&&!ids.has(t.id)&&typeof t.name==='string'&&t.name.trim().length>=1&&t.name.length<=40&&customPalette(t),'Invalid custom theme or insufficient color contrast.');ids.add(t.id);
+    check(!names.has(themeNameKey(t.name)),'Theme names must be unique, including built-in themes.');names.add(themeNameKey(t.name));
     check(Object.keys(t).every(k=>['id','name','primary','secondary'].includes(k)),'Invalid custom theme fields.');
   }
   check(ALL_THEMES.includes(data.theme==='Grass'?'Spiketail':data.theme)||ids.has(data.theme),'Invalid theme.');
