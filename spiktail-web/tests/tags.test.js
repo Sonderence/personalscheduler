@@ -31,7 +31,7 @@ test('tag registry enforces unique short names, one existing tag, valid colors a
 });
 test('groups active events and incomplete tasks once per series; expired dated tasks use the existing retention rule',()=>{
   const series=event('series',{start:'09:00',end:'10:00'});series.recurrence=makeRecurrence('daily',series.date);
-  const state=data({events:[event('past',{start:'09:00',end:'10:00'}),event('future'),series,event('ongoing',{start:'10:00',end:'11:00'})],tasks:[task('dated'),task('done',{done:{'2026-10-28':true}}),task('global',{global:true}),task('globaldone',{global:true,completedAt:now.getTime()}),task('repeat',{repeat:'daily',done:{'2026-10-28':true}}),task('expired',{date:'2026-10-27'})]});
+  const state=data({events:[event('past',{start:'09:00',end:'10:00'}),event('future'),series,event('ongoing',{start:'10:00',end:'11:00'})],tasks:[task('dated'),task('done',{done:{'2026-10-28':true}}),task('global',{global:true}),task('globaldone',{global:true,completedAt:now.getTime()}),task('repeat',{repeat:'daily',done:{'2026-10-28':true}}),task('expired',{date:'2026-10-25'})]});
   const group=tagGroups(state,tag.id,now);
   assert.deepEqual(group.events.map(r=>r.item.id),['ongoing','future','series']);assert.equal(group.events[2].nextDate,'2026-10-29');
   assert.deepEqual(group.daily.map(r=>r.item.id),['dated','repeat']);assert.equal(group.daily[1].nextDate,'2026-10-29');assert.deepEqual(group.global.map(r=>r.item.id),['global']);assert.equal(group.inactive.length,4);

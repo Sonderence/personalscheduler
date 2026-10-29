@@ -57,7 +57,8 @@ function nextTaskDate(task,today){
   if(task.repeat==='none')return task.date>=today&&!task.done?.[task.date]?task.date:null;
   let date=task.date>today?task.date:today;
   if(task.repeat==='weekly'){const weekday=new Date(task.date+'T12:00:00').getDay();date=nextDate(date,(weekday-new Date(date+'T12:00:00').getDay()+7)%7);}
-  for(let i=0;i<=Object.keys(task.done||{}).length;i++){if(!task.done?.[date])return date;date=nextDate(date,task.repeat==='weekly'?7:1);}
+  const skipped=new Set(task.skippedDates||[]);
+  for(let i=0;i<=Object.keys(task.done||{}).length+skipped.size;i++){if(!task.done?.[date]&&!skipped.has(date))return date;date=nextDate(date,task.repeat==='weekly'?7:1);}
   return null;
 }
 export function tagGroups(data,id,now=new Date()){

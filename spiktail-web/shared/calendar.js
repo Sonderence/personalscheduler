@@ -14,8 +14,17 @@ export const eventColor = name => EVENT_COLORS[name] || LEGACY_EVENT_COLORS[name
 export function dateKey(date){return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');}
 export function nextDate(value,days=1){const date=new Date(`${value}T12:00:00`);date.setDate(date.getDate()+days);return dateKey(date);}
 export function retainedTasks(tasks,now=new Date()){
-  const today=dateKey(now);
-  return tasks.filter(task=>task.global ? !task.completedAt||now.getTime()-task.completedAt<86400000 : task.repeat!=='none'||task.date>=today||task.done?.[task.date]);
+  const oldest=nextDate(dateKey(now),-2);
+  return tasks.filter(task=>task.global ? !task.completedAt||now.getTime()-task.completedAt<86400000 : task.repeat!=='none'||task.date>=oldest||task.done?.[task.date]);
+}
+export function taskOccurs(task,day){
+  if(task.global||day<task.date||task.skippedDates?.includes(day))return false;
+  return task.repeat==='daily'||task.repeat==='weekly'&&new Date(day+'T12:00:00').getDay()===new Date(task.date+'T12:00:00').getDay()||task.repeat==='none'&&day===task.date;
+}
+export function taskVisibleOn(task,day,today=dateKey(new Date())){return taskOccurs(task,day)&&(day>=nextDate(today,-2)||Boolean(task.done?.[day]));}
+export function taskCarryover(task,day,today=dateKey(new Date())){
+  if(!taskVisibleOn(task,day,today)||task.done?.[day]||day>=today)return null;
+  return day===nextDate(today,-1)?'yellow':'red';
 }
 const formatMinutes=minutes=>`${String(Math.floor(minutes/60)%24).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`;
 export function defaultEventTime(now=new Date()){

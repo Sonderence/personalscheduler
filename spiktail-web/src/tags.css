@@ -10,3 +10,5 @@
 .tag-group>.heading{display:flex;align-items:center;justify-content:space-between;gap:16px;}.tag-group h2{margin:0;}.tag-group h2 .tag-pill{font-size:15px;}
 
 .daily-agenda .tag-pill,.timeline .tag-pill{font-size:9px;line-height:1.25;padding:1px 5px;gap:3px;}.daily-agenda .tag-pill::before,.timeline .tag-pill::before{width:4px;height:4px;}.daily-agenda .task .tag-pill,.daily-agenda .agenda-events .tag-pill{margin-top:3px;}
+
+.task-age-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px;flex:none;}.task-age-yellow{background:#F2DB79;}.task-age-red{background:#FF6859;}.task-move-option{margin:14px 0;}.task-move-option p{font-size:12px;}

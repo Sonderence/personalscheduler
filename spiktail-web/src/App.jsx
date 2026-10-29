@@ -1,5 +1,6 @@
 import { TagPill } from './Tags';
 import { tagsOf, activeTagCount, TAG_ITEM_LIMIT, applySeriesTag } from '../shared/tags';
+import { moveTaskToToday } from '../shared/tasks';
 import { DailyAgenda } from './DailyAgenda';
 import { DailyBrief } from './DailyBrief';
 import { agendaForDate } from '../shared/agenda';
@@ -8,7 +9,7 @@ import './agenda.css';
 import { SpiketailLogo } from "./SpiketailLogo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DatePicker } from './DatePicker';
-import { eventColor, defaultEventTime, eventSegment, nextDate, eventDescriptionPreview, retainedTasks } from '../shared/calendar';
+import { eventColor, defaultEventTime, eventSegment, nextDate, eventDescriptionPreview, retainedTasks, taskVisibleOn, taskCarryover } from '../shared/calendar';
 import { expandEvents, eventDetails, changeSeries, makeRecurrence, recurrenceEqual } from '../shared/recurrence';
 import { validateState } from '../shared/validation';
 import { RecurrenceSettings } from './RecurrenceSettings';
@@ -45,14 +46,7 @@ const TIME_OPTIONS = [...Array.from({ length: 96 }, (_, index) => {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }), '23:59'];
 
-function occurs(task, date) {
-  if (date < task.date) return false;
-  if (task.repeat === "daily") return true;
-  if (task.repeat === "weekly") {
-    return fromKey(date).getDay() === fromKey(task.date).getDay();
-  }
-  return date === task.date;
-}
+
 
 const styles = `
 * { box-sizing: border-box; }
@@ -362,8 +356,9 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
       }else commitEvents(dialog.id?data.events.map(e=>e.id===dialog.id?clean:e):[...data.events,clean]);
       return;
     }
-    const next={...data,[field]:dialog.id?data[field].map(entry=>entry.id===item.id?item:entry):[...data[field],item]};
-    try{validateState(next);setData(old=>({...old,[field]:next[field]}));setDialog(null);}catch(e){setError(e.message);}
+    delete item.taskOccurrenceDate;delete item.moveToToday;
+    if(dialog.moveToToday&&!paid&&data.tasks.find(t=>t.id===dialog.id)?.repeat!=='none')item.tagId=null;
+    try{const next=dialog.moveToToday?moveTaskToToday(data,dialog.id,dialog.taskOccurrenceDate,item,today):{...data,[field]:dialog.id?data[field].map(entry=>entry.id===item.id?item:entry):[...data[field],item]};validateState(next);setData(old=>({...old,[field]:next[field]}));setDialog(null);}catch(e){setError(e.message);}
   }
 
   function commitEvents(events){
@@ -401,16 +396,13 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
   }
 
   function dailyTasks(day) {
-    return data.tasks.filter((task) =>
-      !task.global &&
-      occurs(task, day) &&
-      (day >= today || task.done?.[day])
-    );
+    return data.tasks.filter(task=>taskVisibleOn(task,day,today));
   }
 
   function taskList(tasks, day) {
     return tasks.map((task) => {
       const done = task.global ? Boolean(task.completedAt) : Boolean(task.done?.[day]);
+      const carryover=taskCarryover(task,day,today);
       return (
         <div className={`task${task.global?' global-task':''}`} key={task.id}>
           <input
@@ -420,7 +412,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
             onChange={() => toggle(task, day)}
           />
           <span className={done ? "done" : ""}>
-            {paid?<button className="task-title task-edit" title={task.title} aria-label={'Edit '+task.title} onClick={()=>open('task',task)}>{task.title}</button>:<span className="task-title" title={task.title}>{task.title}</span>}
+            <button className="task-title task-edit" title={task.title} aria-label={'Edit '+task.title} onClick={()=>open('task',{...task,taskOccurrenceDate:day})}>{carryover&&<span className={'task-age-dot task-age-'+carryover} role="img" aria-label={carryover==='yellow'?'Scheduled yesterday':'Scheduled two days ago'} title={carryover==='yellow'?'Scheduled yesterday':'Scheduled two days ago'}/>} {task.title}</button>
             {view==='day'&&paid&&<TagPill tag={tagsOf(data).find(t=>t.id===task.tagId)}/>}
             {!task.global && task.repeat !== "none" && <small>↻ {task.repeat}</small>}
           </span>
@@ -664,7 +656,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
                             View all {dailyTasks(dayKey).length} tasks
                           </button>
                         )}
-                        <button className="add add-button" onClick={() => open("task", { date: dayKey })}><AddLabel>Add daily task</AddLabel></button>
+                        <button className="add add-button" onClick={() => open("task", { date: dayKey })}><AddLabel>Task</AddLabel></button>
                       </>
                     )}
                   </div>
@@ -680,12 +672,12 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
             <section className="panel">
               <h2>Today’s tasks</h2>
               <p className="muted">
-                Unfinished tasks clear at midnight.
+                Unfinished tasks stay for two more days: yellow the next day, red the day after.
                 Completed tasks stay on their original day.
               </p>
               {taskList(dailyTasks(date), date)}
               <button className="add add-button" onClick={() => open("task")}>
-                <AddLabel>Add daily task</AddLabel>
+                <AddLabel>Task</AddLabel>
               </button>
             </section>
           </aside>
@@ -702,7 +694,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
                 className="add add-button"
                 onClick={() => open("task", { global: true })}
               >
-                <AddLabel>Add global task</AddLabel>
+                <AddLabel>Task</AddLabel>
               </button>
             </details>
           </aside>}
@@ -712,9 +704,9 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
 
       {dialog && !seriesAction && (
         <div className="backdrop">
-          <form className="dialog" role="dialog" aria-modal="true" aria-label={`${dialog.id ? "Edit" : "Add"} ${dialog.type}`} onSubmit={save}>
+          <form className="dialog" role="dialog" aria-modal="true" aria-label={`${dialog.id ? "Edit" : "Add"} ${dialog.type==='task'?(dialog.global?'global task':'daily task'):'event'}`} onSubmit={save}>
             <div className="heading">
-              <h2>{dialog.id ? "Edit" : "Add"} {dialog.type}</h2>
+              <h2>{dialog.id ? "Edit" : "Add"} {dialog.type==='task'?(dialog.global?'global task':'daily task'):'event'}</h2>
               <button type="button" aria-label="Close" onClick={() => setDialog(null)}>×</button>
             </div>
             <label>
@@ -724,7 +716,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
             {!dialog.global && (
               <div className="date-field">
                 <span>Date</span>
-                <DatePicker label="Event or task date" value={dialog.date} onChange={value=>change('date',value)}/>
+                {dialog.moveToToday?<p className="muted">{fromKey(today).toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'})}</p>:<DatePicker label="Event or task date" value={dialog.date} onChange={value=>change('date',value)}/>}
               </div>
             )}
             {dialog.type === "event" ? (
@@ -765,13 +757,14 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
             ) : !dialog.global && (
               <label>
                 Repeat
-                <select value={dialog.repeat} onChange={(e) => change("repeat", e.target.value)}>
+                <select disabled={Boolean(dialog.moveToToday)&&data.tasks.find(t=>t.id===dialog.id)?.repeat!=='none'} value={dialog.repeat} onChange={(e) => change("repeat", e.target.value)}>
                   <option value="none">Does not repeat</option>
                   <option value="daily">Every day</option>
                   <option value="weekly">Every week on this weekday</option>
                 </select>
               </label>
             )}
+            {dialog.type==='task'&&dialog.id&&!dialog.global&&taskCarryover(data.tasks.find(t=>t.id===dialog.id)||{},dialog.taskOccurrenceDate,today)&&<div className="task-move-option"><button type="button" disabled={Boolean(dialog.moveToToday)} onClick={()=>setDialog(old=>({...old,date:today,repeat:data.tasks.find(t=>t.id===old.id)?.repeat==='none'?old.repeat:'none',moveToToday:true}))}>Move to today</button><p className="muted">{dialog.moveToToday?'Save to move this task to today.':'Keep this task, with today as its date.'}{data.tasks.find(t=>t.id===dialog.id)?.repeat!=='none'?' Only this occurrence moves; the future schedule stays the same.':''}{!paid&&data.tasks.find(t=>t.id===dialog.id)?.tagId&&data.tasks.find(t=>t.id===dialog.id)?.repeat!=='none'?' Tags are not part of Free; the moved occurrence will have no tag.':''}</p></div>}
             {paid && <><label>Tag<select value={dialog.tagId||''} onChange={e=>{const tagId=e.target.value||null,tag=tagsOf(data).find(t=>t.id===tagId);setDialog(old=>({...old,tagId,...(old.type==='event'&&tag?{color:tag.color}:{})}));}}><option value="">No tag</option>{tagsOf(data).map(tag=><option key={tag.id} value={tag.id} disabled={tagFull(tag)}>{tag.name}{tagFull(tag)?' · full':''}</option>)}</select></label>{dialog.type==='event'&&dialog.recurrence&&<p className="muted">Tag changes apply to the entire series, including its default color. You can choose a different event color after selecting a tag.</p>}{!tagsOf(data).length&&<p className="muted">Create tags in Account settings → Tags. Tag selection is optional.</p>}</>}
             {error && <p className="error" role="alert">{error}</p>}
             <div className="row actions">
