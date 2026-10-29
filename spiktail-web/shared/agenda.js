@@ -1,8 +1,8 @@
-import { dateKey, eventSegment } from './calendar.js';
+import { dateKey, eventSegment, taskVisibleOn } from './calendar.js';
 import { expandEvents } from './recurrence.js';
 
 export function agendaTasks(data,day,today=dateKey(new Date())){
-  return data.tasks.filter(t=>!t.global&&day>=t.date&&(t.repeat==='daily'||t.repeat==='weekly'&&new Date(day+'T12:00:00').getDay()===new Date(t.date+'T12:00:00').getDay()||t.repeat==='none'&&day===t.date)&&(day>=today||t.done?.[day]));
+  return data.tasks.filter(t=>taskVisibleOn(t,day,today));
 }
 export function agendaForDate(data,day,today=dateKey(new Date())){
   const tasks=agendaTasks(data,day,today),globals=data.tasks.filter(t=>t.global);
