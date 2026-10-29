@@ -357,6 +357,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
       return;
     }
     delete item.taskOccurrenceDate;delete item.moveToToday;
+    if(dialog.moveToToday&&!paid&&data.tasks.find(t=>t.id===dialog.id)?.repeat!=='none')item.tagId=null;
     try{const next=dialog.moveToToday?moveTaskToToday(data,dialog.id,dialog.taskOccurrenceDate,item,today):{...data,[field]:dialog.id?data[field].map(entry=>entry.id===item.id?item:entry):[...data[field],item]};validateState(next);setData(old=>({...old,[field]:next[field]}));setDialog(null);}catch(e){setError(e.message);}
   }
 
@@ -763,7 +764,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
                 </select>
               </label>
             )}
-            {dialog.type==='task'&&dialog.id&&!dialog.global&&taskCarryover(data.tasks.find(t=>t.id===dialog.id)||{},dialog.taskOccurrenceDate,today)&&<div className="task-move-option"><button type="button" disabled={Boolean(dialog.moveToToday)} onClick={()=>setDialog(old=>({...old,date:today,repeat:data.tasks.find(t=>t.id===old.id)?.repeat==='none'?old.repeat:'none',moveToToday:true}))}>Move to today</button><p className="muted">{dialog.moveToToday?'Save to move this task to today.':'Keep this task, with today as its date.'}{data.tasks.find(t=>t.id===dialog.id)?.repeat!=='none'?' Only this occurrence moves; the future schedule stays the same.':''}</p></div>}
+            {dialog.type==='task'&&dialog.id&&!dialog.global&&taskCarryover(data.tasks.find(t=>t.id===dialog.id)||{},dialog.taskOccurrenceDate,today)&&<div className="task-move-option"><button type="button" disabled={Boolean(dialog.moveToToday)} onClick={()=>setDialog(old=>({...old,date:today,repeat:data.tasks.find(t=>t.id===old.id)?.repeat==='none'?old.repeat:'none',moveToToday:true}))}>Move to today</button><p className="muted">{dialog.moveToToday?'Save to move this task to today.':'Keep this task, with today as its date.'}{data.tasks.find(t=>t.id===dialog.id)?.repeat!=='none'?' Only this occurrence moves; the future schedule stays the same.':''}{!paid&&data.tasks.find(t=>t.id===dialog.id)?.tagId&&data.tasks.find(t=>t.id===dialog.id)?.repeat!=='none'?' Tags are not part of Free; the moved occurrence will have no tag.':''}</p></div>}
             {paid && <><label>Tag<select value={dialog.tagId||''} onChange={e=>{const tagId=e.target.value||null,tag=tagsOf(data).find(t=>t.id===tagId);setDialog(old=>({...old,tagId,...(old.type==='event'&&tag?{color:tag.color}:{})}));}}><option value="">No tag</option>{tagsOf(data).map(tag=><option key={tag.id} value={tag.id} disabled={tagFull(tag)}>{tag.name}{tagFull(tag)?' · full':''}</option>)}</select></label>{dialog.type==='event'&&dialog.recurrence&&<p className="muted">Tag changes apply to the entire series, including its default color. You can choose a different event color after selecting a tag.</p>}{!tagsOf(data).length&&<p className="muted">Create tags in Account settings → Tags. Tag selection is optional.</p>}</>}
             {error && <p className="error" role="alert">{error}</p>}
             <div className="row actions">
