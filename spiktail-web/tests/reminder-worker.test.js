@@ -71,3 +71,7 @@ test('permanent email provider refusal is recorded as failed with safe diagnosti
   await runReminders(f.options);const job=f.tables.reminder_deliveries.find(j=>j.channel==='email');assert.equal(job.status,'failed');assert.equal(job.attempts,1);
   const diagnostic=f.logs.map(s=>JSON.parse(s)).find(s=>s.reminders.error==='email_delivery_failed');assert.equal(diagnostic.reminders.statusCode,401);assert.equal(diagnostic.reminders.reason,'invalid_api_key');assert.equal(JSON.stringify(f.logs).includes('private-test-key'),false);
 });
+test('email failures before reaching the provider are also diagnosed without raw errors',async()=>{
+  const f=fixture();f.db.auth.admin.getUserById=async()=>({error:{code:'42501',message:'private credentials'}});await runReminders(f.options);
+  const diagnostic=f.logs.map(s=>JSON.parse(s)).find(s=>s.reminders.error==='email_job_failed');assert.equal(diagnostic.reminders.stage,'recipient_lookup');assert.equal(diagnostic.reminders.code,'42501');assert.equal(JSON.stringify(f.logs).includes('private credentials'),false);
+});

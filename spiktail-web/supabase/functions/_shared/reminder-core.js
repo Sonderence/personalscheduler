@@ -221,6 +221,22 @@ Manage or turn off email reminders: ${origin}/settings?section=notifications` })
   };
 }
 
+// server/reminder-diagnostics.js
+var DATABASE_CODES = /* @__PURE__ */ new Set(["42501", "42P01", "42883", "42703", "23502", "23503", "23505", "22023", "22P02", "57014", "PGRST116", "PGRST202", "PGRST203", "PGRST205", "PGRST301", "PGRST302"]);
+function safeFailure(error) {
+  if (DATABASE_CODES.has(error?.code)) return error.code;
+  if (error?.name === "TimeoutError" || error?.name === "AbortError") return "request_timeout";
+  return "unclassified";
+}
+function reminderServiceKey(env) {
+  try {
+    const keys = JSON.parse(env.SUPABASE_SECRET_KEYS || "{}");
+    if (typeof keys.default === "string" && keys.default) return keys.default;
+  } catch {
+  }
+  return env.SUPABASE_SERVICE_ROLE_KEY || null;
+}
+
 // server/reminder-worker.js
 async function runReminders({ db, sendPush, sendEmail, now = () => /* @__PURE__ */ new Date(), log = console.log, shouldStop = () => false, onStage = () => {
 } }) {
@@ -270,12 +286,14 @@ async function runReminders({ db, sendPush, sendEmail, now = () => /* @__PURE__ 
           continue;
         }
         if (job.channel === "email") {
+          phase = "recipient_lookup";
           const user = checked(await db.auth.admin.getUserById(job.user_id)).user;
           if (!user?.email_confirmed_at) {
             await finish("cancelled");
             counts.cancelled++;
             continue;
           }
+          phase = "email_budget";
           const permitted = checked(await db.rpc("take_rate", { p_bucket: `reminder-email:${job.user_id}`, p_limit: 60, p_seconds: 3600 }));
           if (!permitted) {
             await finish("failed");
@@ -319,7 +337,7 @@ async function runReminders({ db, sendPush, sendEmail, now = () => /* @__PURE__ 
             counts.failed++;
             continue;
           }
-        }
+        } else if (job.channel === "email") log(JSON.stringify({ reminders: { error: "email_job_failed", stage: phase, code: safeFailure(error) } }));
         if ([404, 410].includes(error.statusCode) && job.channel === "device") {
           checked(await db.from("push_devices").delete().eq("id", job.payload.deviceId).eq("user_id", job.user_id));
           await finish("cancelled");
@@ -384,22 +402,6 @@ function pushSender(env) {
     }
     await webpush.sendNotification(subscription, JSON.stringify(payload), { vapidDetails, TTL: Math.max(0, Math.min(300, Math.floor((payload.expiresAt - Date.now()) / 1e3))), timeout: 1e4, urgency: "normal", topic: id.slice(0, 32) });
   };
-}
-
-// server/reminder-diagnostics.js
-var DATABASE_CODES = /* @__PURE__ */ new Set(["42501", "42P01", "42883", "42703", "23502", "23503", "23505", "22023", "22P02", "57014", "PGRST116", "PGRST202", "PGRST203", "PGRST205", "PGRST301", "PGRST302"]);
-function safeFailure(error) {
-  if (DATABASE_CODES.has(error?.code)) return error.code;
-  if (error?.name === "TimeoutError" || error?.name === "AbortError") return "request_timeout";
-  return "unclassified";
-}
-function reminderServiceKey(env) {
-  try {
-    const keys = JSON.parse(env.SUPABASE_SECRET_KEYS || "{}");
-    if (typeof keys.default === "string" && keys.default) return keys.default;
-  } catch {
-  }
-  return env.SUPABASE_SERVICE_ROLE_KEY || null;
 }
 
 // server/reminder-edge.js
