@@ -185,6 +185,42 @@ function dueReminders(data, settings, tier, now = /* @__PURE__ */ new Date()) {
   return result;
 }
 
+// server/reminder-email.js
+var EMAIL_CODES = /* @__PURE__ */ new Set(["validation_error", "authentication_error", "authorization_error", "missing_api_key", "invalid_api_key", "suspended_api_key", "restricted_api_key", "invalid_from_address", "invalid_idempotency_key", "invalid_idempotent_request", "concurrent_idempotent_requests", "missing_required_field", "invalid_parameter", "unprocessable_entity", "rate_limit_exceeded", "daily_quota_exceeded", "monthly_quota_exceeded", "application_error", "internal_server_error", "api_error", "security_error"]);
+var EMAIL_REASONS = /* @__PURE__ */ new Set(["sender_domain_not_verified", "invalid_api_key", "testing_recipient_restriction", "key_restriction", "invalid_sender", "unknown"]);
+function safeEmailFailure(error) {
+  return { provider: "resend", statusCode: Number.isInteger(error?.statusCode) && error.statusCode >= 400 && error.statusCode <= 599 ? error.statusCode : 0, code: EMAIL_CODES.has(error?.providerCode) ? error.providerCode : "unknown", reason: EMAIL_REASONS.has(error?.safeReason) ? error.safeReason : "unknown" };
+}
+async function emailError(response) {
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    body = {};
+  }
+  const code = EMAIL_CODES.has(body?.name) ? body.name : "unknown";
+  const message = typeof body?.message === "string" ? body.message : "";
+  let reason = "unknown";
+  if (/domain[^\n]*not verified/i.test(message)) reason = "sender_domain_not_verified";
+  else if (/(?:api key is invalid|invalid api key)/i.test(message)) reason = "invalid_api_key";
+  else if (/(?:testing emails|only send[^\n]*own email)/i.test(message)) reason = "testing_recipient_restriction";
+  else if (/restricted[^\n]*(?:key|domain)|key[^\n]*restricted/i.test(message)) reason = "key_restriction";
+  else if (code === "invalid_from_address") reason = "invalid_sender";
+  return Object.assign(new Error("Reminder email delivery failed."), { provider: "resend", statusCode: response.status, providerCode: code, safeReason: reason, retryable: response.status === 429 || response.status >= 500 || response.status === 409 && code === "concurrent_idempotent_requests" });
+}
+function emailSender(env, fetchImpl = fetch) {
+  const origin = new URL(env.APP_ORIGIN).origin;
+  return async (address, event, id) => {
+    const response = await fetchImpl("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `reminder/${id}` }, body: JSON.stringify({ from: env.MAIL_FROM, to: address, subject: "Your Spiketail event reminder", text: `${event.title}
+${event.date} at ${event.start} (${event.timeZone})
+
+Open Spiketail: ${origin}/?reminderDate=${event.date}
+
+Manage or turn off email reminders: ${origin}/settings?section=notifications` }), signal: AbortSignal.timeout(1e4) });
+    if (!response.ok) throw await emailError(response);
+  };
+}
+
 // server/reminder-worker.js
 async function runReminders({ db, sendPush, sendEmail, now = () => /* @__PURE__ */ new Date(), log = console.log, shouldStop = () => false, onStage = () => {
 } }) {
@@ -218,6 +254,7 @@ async function runReminders({ db, sendPush, sendEmail, now = () => /* @__PURE__ 
     if (!jobs.length) break;
     for (const job of jobs) {
       if (shouldStop()) throw new Error("Reminder worker time budget reached.");
+      let phase = "validation";
       async function finish(status, extra = {}) {
         checked(await db.from("reminder_deliveries").update({ status, lease: null, ...extra }).eq("id", job.id).eq("lease", lease));
       }
@@ -253,6 +290,7 @@ async function runReminders({ db, sendPush, sendEmail, now = () => /* @__PURE__ 
             counts.failed++;
             continue;
           }
+          phase = "email_provider";
           await sendEmail(user.email, current, job.id);
         } else {
           const device = checked(await db.from("push_devices").select("subscription,session_hash").eq("id", job.payload.deviceId).eq("user_id", job.user_id).maybeSingle());
@@ -270,9 +308,18 @@ async function runReminders({ db, sendPush, sendEmail, now = () => /* @__PURE__ 
           }
           await sendPush(device.subscription, current, { id: job.id, hideDetails: preferences.settings.hideDetails !== false, deviceId: job.payload.deviceId, sessionHash: device.session_hash });
         }
+        phase = "store_result";
         await finish("sent", { delivered_at: now().toISOString() });
         counts.sent++;
       } catch (error) {
+        if (job.channel === "email" && phase === "email_provider") {
+          log(JSON.stringify({ reminders: { error: "email_delivery_failed", ...safeEmailFailure(error) } }));
+          if (error.provider === "resend" && error.retryable === false) {
+            await finish("failed");
+            counts.failed++;
+            continue;
+          }
+        }
         if ([404, 410].includes(error.statusCode) && job.channel === "device") {
           checked(await db.from("push_devices").delete().eq("id", job.payload.deviceId).eq("user_id", job.user_id));
           await finish("cancelled");
@@ -336,20 +383,6 @@ function pushSender(env) {
       payload.ticket = createDeviceTicket({ deviceId, sessionHash, id, expiresAt: payload.expiresAt }, env.VAPID_PRIVATE_KEY);
     }
     await webpush.sendNotification(subscription, JSON.stringify(payload), { vapidDetails, TTL: Math.max(0, Math.min(300, Math.floor((payload.expiresAt - Date.now()) / 1e3))), timeout: 1e4, urgency: "normal", topic: id.slice(0, 32) });
-  };
-}
-
-// server/reminder-email.js
-function emailSender(env, fetchImpl = fetch) {
-  const origin = new URL(env.APP_ORIGIN).origin;
-  return async (address, event, id) => {
-    const response = await fetchImpl("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `reminder/${id}` }, body: JSON.stringify({ from: env.MAIL_FROM, to: address, subject: "Your Spiketail event reminder", text: `${event.title}
-${event.date} at ${event.start} (${event.timeZone})
-
-Open Spiketail: ${origin}/?reminderDate=${event.date}
-
-Manage or turn off email reminders: ${origin}/settings?section=notifications` }), signal: AbortSignal.timeout(1e4) });
-    if (!response.ok) throw new Error("Reminder email delivery failed.");
   };
 }
 

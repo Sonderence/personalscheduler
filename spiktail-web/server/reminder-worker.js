@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { checked, deliveryId } from './reminder-common.js';
 import { dueReminders } from '../shared/reminders.js';
+import { safeEmailFailure } from './reminder-email.js';
 
 export async function runReminders({db,sendPush,sendEmail,now=()=>new Date(),log=console.log,shouldStop=()=>false,onStage=()=>{}}){
   const counts={queued:0,sent:0,cancelled:0,retried:0,failed:0};
@@ -24,6 +25,7 @@ export async function runReminders({db,sendPush,sendEmail,now=()=>new Date(),log
     if(!jobs.length)break;
     for(const job of jobs){
       if(shouldStop())throw new Error('Reminder worker time budget reached.');
+      let phase='validation';
       async function finish(status,extra={}){checked(await db.from('reminder_deliveries').update({status,lease:null,...extra}).eq('id',job.id).eq('lease',lease));}
       try{
         const allowed=checked(await db.rpc('user_access_allowed',{p_user:job.user_id}));
@@ -42,7 +44,7 @@ export async function runReminders({db,sendPush,sendEmail,now=()=>new Date(),log
           const daily=checked(await db.rpc('take_rate',{p_bucket:`reminder-email-free-day:${day}`,p_limit:50,p_seconds:86400}));
           const monthly=daily&&checked(await db.rpc('take_rate',{p_bucket:`reminder-email-free-month:${month}`,p_limit:1000,p_seconds:2764800}));
           if(!daily||!monthly){await finish('failed');counts.failed++;continue;}
-          await sendEmail(user.email,current,job.id);
+          phase='email_provider';await sendEmail(user.email,current,job.id);
         }else{
           const device=checked(await db.from('push_devices').select('subscription,session_hash').eq('id',job.payload.deviceId).eq('user_id',job.user_id).maybeSingle());
           const sessions=device?checked(await db.rpc('check_app_session',{p_hash:device.session_hash,p_touch:false})):[];
@@ -51,8 +53,12 @@ export async function runReminders({db,sendPush,sendEmail,now=()=>new Date(),log
           if(!permitted){await finish('failed');counts.failed++;continue;}
           await sendPush(device.subscription,current,{id:job.id,hideDetails:preferences.settings.hideDetails!==false,deviceId:job.payload.deviceId,sessionHash:device.session_hash});
         }
-        await finish('sent',{delivered_at:now().toISOString()});counts.sent++;
+        phase='store_result';await finish('sent',{delivered_at:now().toISOString()});counts.sent++;
       }catch(error){
+        if(job.channel==='email'&&phase==='email_provider'){
+          log(JSON.stringify({reminders:{error:'email_delivery_failed',...safeEmailFailure(error)}}));
+          if(error.provider==='resend'&&error.retryable===false){await finish('failed');counts.failed++;continue;}
+        }
         if([404,410].includes(error.statusCode)&&job.channel==='device'){
           checked(await db.from('push_devices').delete().eq('id',job.payload.deviceId).eq('user_id',job.user_id));await finish('cancelled');counts.cancelled++;
         }else if(job.attempts>=4||+now()-Date.parse(job.due_at)>240000){await finish('failed');counts.failed++;}
