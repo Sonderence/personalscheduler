@@ -16,7 +16,9 @@ async function fixture(page,c,{tier='pro',time='2026-10-27T10:15:00-05:00'}={}){
       return json({data:c.data,revision:c.revision});
     }
     if(path==='/api/brief/claim'){
-      c.claims++;const clock=briefClock(req.postDataJSON().timeZone,testTimes.get(page));
+      // The real claim endpoint reads the same account_state row as /state.
+      c.claims++;if(c.failState)return json({error:'Service unavailable.'},503);
+      const clock=briefClock(req.postDataJSON().timeZone,testTimes.get(page));
       const show=clock.eligible&&!c.days.has(clock.day)&&c.data.preferences?.agenda?.bannerEnabled!==false;if(show)c.days.set(clock.day,'shown');return json({day:clock.day,show});
     }
     if(path==='/api/brief/action'){const body=req.postDataJSON();c.days.set(body.day,body.action);return json({ok:true});}
