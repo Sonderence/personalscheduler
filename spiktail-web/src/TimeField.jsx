@@ -1,0 +1,9 @@
+import { useRef, useState } from 'react';
+import { parseTime } from '../shared/time';
+const display=value=>{const [h,m]=value.split(':').map(Number);return `${h%12||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}`;};
+export function TimeField({label,field,value,choices,onChange}){
+  const [draft,setDraft]=useState(null),[error,setError]=useState('');const input=useRef(null);
+  const message='Enter a time such as 4:30 PM or 16:30.';
+  function commit(){const parsed=parseTime(draft??display(value));if(!parsed){setError(message);input.current.setCustomValidity(message);return;}input.current.setCustomValidity('');setError('');setDraft(null);if(parsed!==value)onChange(parsed);}
+  return <div className="time-field" role="group" aria-label={field==='start'?'Start time entry':'End time entry'}><span id={'time-'+field+'-label'}>{label}</span><div className="time-combo"><input ref={input} type="text" aria-label={'Type '+(field==='start'?'start':'end')+' time'} aria-describedby={error?'time-'+field+'-error':undefined} aria-invalid={Boolean(error)} required autoComplete="off" spellCheck={false} maxLength={20} value={draft??display(value)} onChange={e=>{setDraft(e.target.value);setError('');e.target.setCustomValidity(parseTime(e.target.value)?'':message);}} onBlur={commit} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();commit();}}}/><span className="time-arrow" aria-hidden="true">▾</span><select aria-label={label} title={'Choose '+(field==='start'?'start':'end')+' time'} value={value} onChange={e=>{setDraft(null);setError('');input.current.setCustomValidity('');onChange(e.target.value);}}>{choices.map(time=><option key={time} value={time}>{display(time)}{field==='end'&&time==='23:59'?' (end of day)':''}</option>)}</select></div>{error&&<p id={'time-'+field+'-error'} className="error" role="alert">{error}</p>}</div>;
+}

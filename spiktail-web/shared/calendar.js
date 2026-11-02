@@ -43,6 +43,6 @@ export function eventSegment(event,date){
 
 export function eventDescriptionPreview(event){
   const minutes=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
-  if(minutes(event.end)+(event.endNextDay?1440:0)-minutes(event.start)<90||!event.description)return null;
+  if(minutes(event.end)+(event.endNextDay?1440:0)-minutes(event.start)<45||!event.description)return null;
   const chars=Array.from(event.description);return chars.slice(0,30).join('')+(chars.length>30?'…':'');
 }

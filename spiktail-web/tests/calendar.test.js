@@ -33,9 +33,9 @@ test('permanent import preference is retained and server-validated',()=>{
   assert.throws(()=>validateState({...state,importDismissed:'yes'}));
 });
 
-test('long-event descriptions use a 90-minute threshold and truncate at thirty Unicode characters',()=>{
-  const base={...event,start:'09:00',end:'10:30',endNextDay:false,description:'A'.repeat(31)};
-  assert.equal(eventDescriptionPreview(base),'A'.repeat(30)+'…');assert.equal(eventDescriptionPreview({...base,end:'10:29'}),null);
+test('long-event descriptions use a 45-minute threshold and truncate at thirty Unicode characters',()=>{
+  const base={...event,start:'09:00',end:'09:45',endNextDay:false,description:'A'.repeat(31)};
+  assert.equal(eventDescriptionPreview(base),'A'.repeat(30)+'…');assert.equal(eventDescriptionPreview({...base,end:'09:44'}),null);
   assert.equal(eventDescriptionPreview({...base,description:'Short description'}),'Short description');assert.equal(eventDescriptionPreview({...base,description:''}),null);
   assert.equal(eventDescriptionPreview({...base,description:'🐉'.repeat(31)}),'🐉'.repeat(30)+'…');
   assert.equal(eventDescriptionPreview({...base,start:'23:00',end:'00:30',endNextDay:true}),'A'.repeat(30)+'…');

@@ -1,3 +1,5 @@
+import { TimeField } from './TimeField';
+import { shiftEventTime } from '../shared/time';
 import { TagPill } from './Tags';
 import { tagsOf, activeTagCount, TAG_ITEM_LIMIT, applySeriesTag } from '../shared/tags';
 import { moveTaskToToday } from '../shared/tasks';
@@ -48,7 +50,14 @@ const TIME_OPTIONS = [...Array.from({ length: 96 }, (_, index) => {
 
 
 
+function selectingText(node){const selection=window.getSelection();return Boolean(selection&&!selection.isCollapsed&&selection.toString()&&selection.rangeCount&&selection.getRangeAt(0).intersectsNode(node));}
+
 const styles = `
+.event,.task .task-edit{user-select:text;-webkit-user-select:text;}
+.daily-tasks-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:10px 0 0;}.daily-tasks-heading p{margin:0;}.week-add-task{font-size:11px;white-space:nowrap;}.more-tasks{display:block;clear:both;}
+.event.timed{display:flex;flex-direction:column;justify-content:flex-start;gap:3px;height:auto;padding:7px 8px;}.event.timed strong{line-height:16px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;flex-shrink:0;}.event.timed small{line-height:13px;margin-top:0;flex-shrink:0;}.timed .event-description{white-space:normal;}
+.row.time-fields{display:grid;align-items:start;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%;}.time-field{min-width:0;font-size:12px;margin:15px 0;}.time-combo{position:relative;margin-top:7px;}.time-combo input{width:100%;min-width:0;padding:10px 35px 10px 10px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;font-size:13px;}.time-combo select{position:absolute;right:0;top:0;width:32px;height:100%;opacity:0;cursor:pointer;}.time-arrow{position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none;}.time-combo:focus-within{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px;}.time-combo input:focus{outline:none;}.app .overnight-toggle{display:inline-flex;cursor:pointer;width:fit-content;max-width:100%;}
+
 * { box-sizing: border-box; }
 html, body, #root {
   margin: 0; padding: 0; width: 100%; min-height: 100vh;
@@ -412,7 +421,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
             onChange={() => toggle(task, day)}
           />
           <span className={done ? "done" : ""}>
-            <button className="task-title task-edit" title={task.title} aria-label={'Edit '+task.title} onClick={()=>open('task',{...task,taskOccurrenceDate:day})}>{carryover&&<span className={'task-age-dot task-age-'+carryover} role="img" aria-label={carryover==='yellow'?'Scheduled yesterday':'Scheduled two days ago'} title={carryover==='yellow'?'Scheduled yesterday':'Scheduled two days ago'}/>} {task.title}</button>
+            <button className="task-title task-edit" title={task.title} aria-label={'Edit '+task.title} onClick={e=>{if(e.detail===0||!selectingText(e.currentTarget))open('task',{...task,taskOccurrenceDate:day});}}>{carryover&&<span className={'task-age-dot task-age-'+carryover} role="img" aria-label={carryover==='yellow'?'Scheduled yesterday':'Scheduled two days ago'} title={carryover==='yellow'?'Scheduled yesterday':'Scheduled two days ago'}/>} {task.title}</button>
             {view==='day'&&paid&&<TagPill tag={tagsOf(data).find(t=>t.id===task.tagId)}/>}
             {!task.global && task.repeat !== "none" && <small>↻ {task.repeat}</small>}
           </span>
@@ -431,7 +440,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
         data-series-id={event.seriesId}
         className={`event ${view === "day" ? "timed" : ""}`}
         style={{ "--event": eventColor(event.color), ...style }}
-        onClick={() => open("event", event)}
+        onClick={e=>{if(e.detail===0||!selectingText(e.currentTarget))open("event",event);}}
       >
         <strong>{event.recurrence && <span aria-label="Repeating event">↻ </span>}{event.title}{view==='day'&&paid&&<TagPill tag={tagsOf(data).find(t=>t.id===event.tagId)}/>}</strong>
         {view !== "month" && (
@@ -453,7 +462,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
 
   function change(field, value) {
     setDialog((old) => {
-      if(field==='end' && value==='23:59')return {...old,end:value,endNextDay:false};
+      if(field==='start'||field==='end')return shiftEventTime(old,field,value);
       if(field==='date' && old.type==='event' && old.recurrence){
         if(old.seriesId)return {...old,date:value};
         const r=old.recurrence,base=makeRecurrence(r.preset||'custom',value);
@@ -470,21 +479,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
       ? TIME_OPTIONS
       : [...TIME_OPTIONS, value].sort();
 
-    return (
-      <label>
-        {label}
-        <select
-          aria-label={label}
-          required
-          value={value}
-          onChange={(event) => change(field, event.target.value)}
-        >
-          {choices.map((time) => (
-            <option key={time} value={time}>{formatTime(time)}{field==='end' && time==='23:59'?' (end of day)':''}</option>
-          ))}
-        </select>
-      </label>
-    );
+    return <TimeField label={label} field={field} value={value} choices={choices} onChange={value=>change(field,value)}/>;
   }
 
   function tagFull(tag){
@@ -563,7 +558,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
         <div className="row">
           {["day", "week", "month"].map((name) => (
             <button key={name} className={view === name ? "active" : ""} onClick={() => {
-                if (name !== view) {
+                if (name !== view || name==='day') {
                   const current = new Date();
                   if (name === "day") {
                     setDate(key(current));
@@ -606,7 +601,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
                     const segment=eventSegment(event,date);
                     return eventButton(event, {
                       top: segment.start,
-                      height: Math.max(26, segment.end - segment.start),
+                      minHeight: Math.max(52, segment.end - segment.start),
                       left: `${index * 100 / list.length}%`,
                       width: `${100 / list.length}%`,
                     });
@@ -643,7 +638,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
                     })()}
                     {view === "week" && (
                       <>
-                        <p className="muted">Daily tasks</p>
+                        <div className="daily-tasks-heading"><p className="muted">Daily tasks</p><button className="text-link week-add-task" aria-label={`Add task on ${dayKey}`} onClick={()=>open("task",{date:dayKey})}>+ Task</button></div>
                         {taskList(dailyTasks(dayKey).slice(0, 3), dayKey)}
                         {dailyTasks(dayKey).length > 3 && (
                           <button
@@ -656,7 +651,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
                             View all {dailyTasks(dayKey).length} tasks
                           </button>
                         )}
-                        <button className="add add-button" onClick={() => open("task", { date: dayKey })}><AddLabel>Task</AddLabel></button>
+                        {dailyTasks(dayKey).length===0&&<button className="add add-button" onClick={() => open("task", { date: dayKey })}><AddLabel>Task</AddLabel></button>}
                       </>
                     )}
                   </div>
@@ -721,11 +716,12 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
             )}
             {dialog.type === "event" ? (
               <>
-                <div className="row">
+                <div className="row time-fields">
                   {timeField("Starts", "start")}
                   {timeField("Ends", "end")}
                 </div>
-                <label className="inline-check"><input type="checkbox" checked={Boolean(dialog.endNextDay)} onChange={e=>change('endNextDay',e.target.checked)}/>Ends next day</label>
+                <p className="muted">Type a time, such as 4:30 PM or 16:30, or choose one with the arrow.</p>
+                <label className="inline-check overnight-toggle"><input type="checkbox" checked={Boolean(dialog.endNextDay)} onChange={e=>change('endNextDay',e.target.checked)}/>Ends next day</label>
                 <RecurrenceSettings date={dialog.date} value={dialog.recurrence} onChange={value=>change('recurrence',value)}/>
                 <label>
                   Description
