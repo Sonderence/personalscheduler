@@ -1,4 +1,5 @@
 import { pushSender } from './push.js';
+import { serveNotificationWorker } from './reminder-common.js';
 import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
@@ -47,7 +48,8 @@ const app=createApp({db,authClient,origin,production,rateSecret:process.env.RATE
 const dist=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../dist');
 app.get(['/about','/about/'],(req,res)=>res.sendFile(path.join(dist,'about/index.html')));
 app.get(['/try','/try/'],(req,res)=>{res.set('X-Robots-Tag','noindex, follow');res.sendFile(path.join(dist,'try/index.html'));});
-app.get('/reminder-sw.js',(req,res)=>{res.set('Cache-Control','no-cache');res.type('application/javascript').sendFile(path.join(dist,'reminder-sw.js'));});
+// Only this worker may contact Supabase; page/API policies remain self-only.
+serveNotificationWorker(app,{file:path.join(dist,'reminder-sw.js'),projectUrl:process.env.SUPABASE_URL});
 app.use(express.static(dist,{index:false}));
 app.get('/{*path}',(req,res)=>res.sendFile(path.join(dist,'index.html')));
 app.listen(Number(process.env.PORT || 3001),'0.0.0.0',()=>console.log('Spiketail server ready.'));

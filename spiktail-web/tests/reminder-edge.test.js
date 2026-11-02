@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createReminderEdgeHandler } from '../server/reminder-edge.js';
 import { createDeviceTicket, verifyDeviceTicket } from '../server/reminder-tickets.js';
+import { notificationWorkerPolicy } from '../server/reminder-common.js';
 
 const instant=Date.parse('2026-11-02T16:00:00Z');
 const env={REMINDERS_ENABLED:'true',REMINDER_CRON_SECRET:'c'.repeat(64),VAPID_PRIVATE_KEY:'k'.repeat(43),VAPID_PUBLIC_KEY:'p'.repeat(87),VAPID_SUBJECT:'https://spiketailtasks.com',APP_ORIGIN:'https://spiketailtasks.com',SUPABASE_URL:'https://example.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'test-only',MAIL_FROM:'reminders@example.com',RESEND_API_KEY:'test-only'};
@@ -45,4 +46,9 @@ test('cross-origin device preflight is restricted to Spiketail; invalid tickets 
   assert.equal((await request('/device-status',{method:'OPTIONS',origin:env.APP_ORIGIN})).status,204);
   assert.equal((await request('/device-status',{method:'OPTIONS',origin:'https://evil.test'})).status,403);
   assert.equal((await request('/device-status',{token:'forged'})).status,401);assert.equal(state.reads,0);
+});
+test('only the notification worker permits connections to the exact hosted verification origin',()=>{
+  const policy=notificationWorkerPolicy('https://example.supabase.co');
+  assert.match(policy,/connect-src 'self' https:\/\/example\.supabase\.co;/);assert.equal(policy.includes('*'),false);
+  for(const url of ['http://example.supabase.co','https://evil.test','https://example.supabase.co.evil.test','https://user:secret@example.supabase.co','https://example.supabase.co:444'])assert.throws(()=>notificationWorkerPolicy(url));
 });

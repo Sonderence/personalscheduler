@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp, hash } from '../server/app.js';
 import { IDLE_MS } from '../shared/validation.js';
+import { serveNotificationWorker } from '../server/reminder-common.js';
+import { fileURLToPath } from 'node:url';
 import { makeRecurrence, eventDetails } from '../shared/recurrence.js';
 const origin='http://localhost:5173';
 const token='a'.repeat(64);
@@ -40,9 +42,10 @@ async function fixture(t,{production=false,now,remindersEnabled=false}={}){
   const auth={signInWithPassword:async input=>{calls.push(input);return input.password==='correct1!' ? {data:{user}}:{data:{},error:{status:400}};},verifyOtp:async input=>input.token==='123456' ? {data:{user}}:{data:{},error:{}},signUp:async()=>({data:{},error:null}),resetPasswordForEmail:async()=>({data:{}}),resend:async()=>({data:{}})};
   const emails=[];
   const app=createApp({remindersEnabled,pushPublicKey:remindersEnabled?'public-key':null,sendTestPush:async()=>{},db,authClient:()=>({auth}),origin,production,rateSecret:'x'.repeat(32),now,sendUsername:async(address,username)=>{emails.push({address,username});}});
+  serveNotificationWorker(app,{file:fileURLToPath(new URL('../public/reminder-sw.js',import.meta.url)),projectUrl:'https://example.supabase.co'});
   const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.on('listening',r));t.after(()=>new Promise(r=>server.close(r)));
   async function request(path,{method='GET',body,cookie=true,requestOrigin=origin}={}){return fetch(`http://127.0.0.1:${server.address().port}/api${path}`,{method,headers:{...(cookie?{Cookie:`${production?'__Host-spiketail':'spiketail'}=${token}`} : {}),Origin:requestOrigin,'Content-Type':'application/json'},body:body===undefined ? undefined:JSON.stringify(body)});}
-  return {db,request,calls,emails,user,auth};
+  return {db,request,calls,emails,user,auth,baseUrl:`http://127.0.0.1:${server.address().port}`};
 }
 
 test('event reminder settings are authenticated, tier checked, opt-in and isolated',async t=>{
@@ -308,4 +311,10 @@ test('legacy duplicate theme names repair during scoped sync and new duplicates 
   const row=await (await request('/state')).json();assert.equal(row.revision,1);assert.equal(row.data.customThemes[1].name,'night GARDEN (2)');assert.equal(row.data.theme,'custom:second');assert.equal(db.tables.account_state[1].revision,0);
   assert.equal((await request('/state',{method:'PUT',body:{revision:0,data:row.data}})).status,409);
   assert.equal((await request('/state',{method:'PUT',body:{revision:1,data:{...row.data,customThemes:[theme,{...theme,id:'custom:second'}]}}})).status,400);
+});
+
+test('production notification worker has a narrow Supabase policy while API connections stay self-only',async t=>{
+  const {baseUrl,request}=await fixture(t);
+  const worker=await fetch(baseUrl+'/reminder-sw.js');assert.equal(worker.status,200);assert.match(worker.headers.get('content-security-policy'),/connect-src 'self' https:\/\/example\.supabase\.co;/);assert.equal(worker.headers.get('cache-control'),'no-cache');assert.match(await worker.text(),/verificationUrl/);
+  const account=await request('/account');assert.match(account.headers.get('content-security-policy'),/connect-src 'self'(;|$)/);assert.equal(account.headers.get('content-security-policy').includes('supabase.co'),false);
 });
