@@ -4,12 +4,13 @@ import { emailSender } from './reminder-email.js';
 import { secretMatches, sessionBinding, verifyDeviceTicket } from './reminder-tickets.js';
 import { checked } from './reminder-common.js';
 import { quietAt } from '../shared/reminders.js';
+import { reminderServiceKey, safeFailure } from './reminder-diagnostics.js';
 
 // A cron secret runs jobs; a five-minute device ticket only checks one device's
 // revocation/privacy state. Neither credential grants calendar or account access.
 export function createReminderEdgeHandler({env,createClient,run=runReminders,clock=Date.now,log=console.log,fetchImpl=fetch}){
   let db;
-  function client(){return db??=createClient(env.SUPABASE_URL,env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:(url,options={})=>fetchImpl(url,{...options,signal:AbortSignal.timeout(10000)})}});}
+  function client(){return db??=createClient(env.SUPABASE_URL,reminderServiceKey(env),{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:(url,options={})=>fetchImpl(url,{...options,signal:AbortSignal.timeout(10000)})}});}
   return async request=>{
     const origin=request.headers.get('origin'),path=new URL(request.url).pathname;
     const deviceRequest=path.endsWith('/spiketail-reminders/device-status');
@@ -38,14 +39,23 @@ export function createReminderEdgeHandler({env,createClient,run=runReminders,clo
     if(request.method!=='POST')return json({error:'Method not allowed.'},405);
     if(!secretMatches(bearer,env.REMINDER_CRON_SECRET))return json({error:'Unauthorized.'},401);
     if(env.REMINDERS_ENABLED!=='true')return json({enabled:false});
+    let stage='configuration';
+    log(JSON.stringify({reminders:{status:'started',release:'diagnostics-v1'}}));
     try{
-      for(const key of ['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','APP_ORIGIN','RESEND_API_KEY','MAIL_FROM','VAPID_PUBLIC_KEY','VAPID_PRIVATE_KEY','VAPID_SUBJECT'])if(!env[key])throw new Error('Incomplete configuration.');
+      const missing=['SUPABASE_URL','APP_ORIGIN','RESEND_API_KEY','MAIL_FROM','VAPID_PUBLIC_KEY','VAPID_PRIVATE_KEY','VAPID_SUBJECT'].filter(key=>!env[key]);
+      if(!reminderServiceKey(env))missing.push('SUPABASE_ADMIN_KEY');
+      if(missing.length){log(JSON.stringify({reminders:{error:'missing_configuration',missing}}));return json({error:'Reminder configuration is incomplete.',missing},500);}
       if(new URL(env.APP_ORIGIN).protocol!=='https:')throw new Error('HTTPS required.');
+      stage='database_client';
       const database=client();
+      stage='scheduler_throttle';
       if(!checked(await database.rpc('take_rate',{p_bucket:'reminder-worker-minute',p_limit:1,p_seconds:55})))return json({alreadyRunning:true},202);
       const deadline=clock()+45000;
-      const counts=await run({db:database,sendPush:pushSender(env),sendEmail:emailSender(env,fetchImpl),now:()=>new Date(clock()),shouldStop:()=>clock()>=deadline,log});
+      stage='delivery_setup';
+      const sendPush=pushSender(env),sendEmail=emailSender(env,fetchImpl);
+      stage='worker';
+      const counts=await run({db:database,sendPush,sendEmail,now:()=>new Date(clock()),shouldStop:()=>clock()>=deadline,log,onStage:next=>{stage=next;}});
       return json({ok:true,counts});
-    }catch{log(JSON.stringify({reminders:{error:'worker_failed'}}));return json({error:'Reminder job failed. Check configuration and function logs.'},500);}
+    }catch(error){const diagnostic={error:'worker_failed',stage,code:safeFailure(error)};log(JSON.stringify({reminders:diagnostic}));return json({...diagnostic,message:'Reminder job failed. Check function logs for this stage/code.'},500);}
   };
 }

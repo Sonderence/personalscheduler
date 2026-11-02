@@ -2,24 +2,25 @@ import { randomUUID } from 'node:crypto';
 import { checked, deliveryId } from './reminder-common.js';
 import { dueReminders } from '../shared/reminders.js';
 
-export async function runReminders({db,sendPush,sendEmail,now=()=>new Date(),log=console.log,shouldStop=()=>false}){
+export async function runReminders({db,sendPush,sendEmail,now=()=>new Date(),log=console.log,shouldStop=()=>false,onStage=()=>{}}){
   const counts={queued:0,sent:0,cancelled:0,retried:0,failed:0};
-  checked(await db.rpc('cleanup_reminders'));
+  onStage('cleanup');checked(await db.rpc('cleanup_reminders'));
   let cursor=null;
   for(;;){
     if(shouldStop())throw new Error('Reminder worker time budget reached.');
-    const accounts=checked(await db.rpc('reminder_accounts',{p_after:cursor}));
+    onStage('scan_accounts');const accounts=checked(await db.rpc('reminder_accounts',{p_after:cursor}));
     for(const a of accounts){
-      const devices=checked(await db.from('push_devices').select('id').eq('user_id',a.user_id));
+      onStage('load_devices');const devices=checked(await db.from('push_devices').select('id').eq('user_id',a.user_id));
+      onStage('expand_events');
       const rows=dueReminders(a.data,a.settings,a.tier,now()).flatMap(r=>(r.channel==='device'?devices.map(d=>({...r,deviceId:d.id})):[r])).map(r=>({id:deliveryId(a.user_id,r,r.deviceId),user_id:a.user_id,channel:r.channel,payload:r,due_at:r.due}));
-      for(let i=0;i<rows.length;i+=100){checked(await db.from('reminder_deliveries').upsert(rows.slice(i,i+100),{onConflict:'id',ignoreDuplicates:true}));counts.queued+=rows.slice(i,i+100).length;}
+      onStage('queue_deliveries');for(let i=0;i<rows.length;i+=100){checked(await db.from('reminder_deliveries').upsert(rows.slice(i,i+100),{onConflict:'id',ignoreDuplicates:true}));counts.queued+=rows.slice(i,i+100).length;}
     }
     if(accounts.length<100)break;cursor=accounts.at(-1).user_id;
   }
   const lease=randomUUID();
   for(;;){
     if(shouldStop())throw new Error('Reminder worker time budget reached.');
-    const jobs=checked(await db.rpc('claim_reminder_deliveries',{p_lease:lease,p_limit:5}));
+    onStage('claim_deliveries');const jobs=checked(await db.rpc('claim_reminder_deliveries',{p_lease:lease,p_limit:5}));
     if(!jobs.length)break;
     for(const job of jobs){
       if(shouldStop())throw new Error('Reminder worker time budget reached.');
