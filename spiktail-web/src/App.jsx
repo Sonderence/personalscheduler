@@ -514,7 +514,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
           <p className="subtitle">Calm the daily buzz.</p>
         </div>
         <div className="row">
-          <button className="primary add-button" onClick={() => open("event")}><AddLabel>Create event</AddLabel></button>{profile}
+          <button className="primary add-button" onClick={() => open("event",view==='week'?{date:key(new Date())}:{})}><AddLabel>Create event</AddLabel></button>{profile}
         </div>
       </header>
       {error&&!dialog&&!seriesAction&&<p className="error" role="alert">{error}</p>}

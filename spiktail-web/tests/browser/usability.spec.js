@@ -17,6 +17,15 @@ test('Week task link is always right-aligned; the lower button appears only on e
   const heading=await monday.locator('.daily-tasks-heading').boundingBox(),link=await monday.locator('.week-add-task').boundingBox();expect(Math.abs(heading.x+heading.width-link.x-link.width)).toBeLessThan(2);await page.screenshot({path:testInfo.outputPath('week-task-links.png'),fullPage:true});
   await tuesday.getByRole('button',{name:'Add task on 2026-11-03',exact:true}).click();const editor=page.getByRole('dialog',{name:'Add daily task'});await editor.getByLabel('Title',{exact:true}).fill('Tuesday task');await editor.getByRole('button',{name:'Save',exact:true}).click();await expect(tuesday.getByRole('button',{name:'Task',exact:true})).toHaveCount(0);await expect(tuesday.locator('.week-add-task')).toBeVisible();
 });
+
+test('Week Create event uses today even on another week; dated buttons and Day view keep their selected dates',async({page})=>{
+  const c=await fixture(page);await page.goto('/');
+  const create=page.getByRole('button',{name:'Create event',exact:true}),dialog=page.getByRole('dialog',{name:'Add event',exact:true});
+  await create.click();await expect(dialog.getByRole('button',{name:'Event or task date',exact:true})).toContainText('11/2/2026');await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.getByRole('button',{name:'Next week',exact:true}).click();await create.click();await dialog.getByLabel('Title',{exact:true}).fill('Today from another week');await dialog.getByRole('button',{name:'Save',exact:true}).click();await expect.poll(()=>c.data.events.at(-1).date).toBe('2026-11-02');
+  await page.getByRole('button',{name:'Add event on 2026-11-11',exact:true}).click();await dialog.getByLabel('Title',{exact:true}).fill('Selected Wednesday');await dialog.getByRole('button',{name:'Save',exact:true}).click();await expect.poll(()=>c.data.events.at(-1).date).toBe('2026-11-11');
+  await page.getByRole('button',{name:'Day',exact:true}).click();await page.getByRole('button',{name:'Next period',exact:true}).click();await create.click();await expect(dialog.getByRole('button',{name:'Event or task date',exact:true})).toContainText('11/3/2026');
+});
 test('typed and selected time ranges adjust only on crossing, reject invalid text, and keep checkbox clicks local',async({page},testInfo)=>{
   const c=await fixture(page);await page.setViewportSize({width:1440,height:1100});await page.goto('/');await page.getByRole('button',{name:'Create event',exact:true}).click();const d=page.getByRole('dialog',{name:'Add event'});await d.getByLabel('Title',{exact:true}).fill('Typed times');
   const start=d.getByRole('textbox',{name:'Type start time'}),end=d.getByRole('textbox',{name:'Type end time'}),choices=d.getByLabel('Ends',{exact:true});

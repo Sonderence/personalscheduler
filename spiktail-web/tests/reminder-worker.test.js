@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runReminders } from '../server/reminder-worker.js';
 import { DEFAULT_REMINDER_SETTINGS } from '../shared/reminders.js';
+import { emailSender } from '../server/reminder-email.js';
 
 const instant=new Date('2026-11-02T15:50:00Z');
 function fixture(){
@@ -64,4 +65,13 @@ test('expired push subscriptions are removed; delivery throttles cannot send ext
 });
 test('the free project email budget stops reminder email without touching push or security mail',async()=>{
   const f=fixture();f.db.blockFreeBudget=true;await runReminders(f.options);assert.deepEqual(f.sent.map(s=>s.channel),['device']);assert.equal(f.tables.reminder_deliveries.find(j=>j.channel==='email').status,'failed');
+});
+test('permanent email provider refusal is recorded as failed with safe diagnostics instead of a later cancellation',async()=>{
+  const f=fixture();f.options.sendEmail=emailSender({APP_ORIGIN:'https://spiketailtasks.com',MAIL_FROM:'private@example.com',RESEND_API_KEY:'private-test-key'},async()=>Response.json({name:'validation_error',message:'API key is invalid private-test-key'},{status:401}));
+  await runReminders(f.options);const job=f.tables.reminder_deliveries.find(j=>j.channel==='email');assert.equal(job.status,'failed');assert.equal(job.attempts,1);
+  const diagnostic=f.logs.map(s=>JSON.parse(s)).find(s=>s.reminders.error==='email_delivery_failed');assert.equal(diagnostic.reminders.statusCode,401);assert.equal(diagnostic.reminders.reason,'invalid_api_key');assert.equal(JSON.stringify(f.logs).includes('private-test-key'),false);
+});
+test('email failures before reaching the provider are also diagnosed without raw errors',async()=>{
+  const f=fixture();f.db.auth.admin.getUserById=async()=>({error:{code:'42501',message:'private credentials'}});await runReminders(f.options);
+  const diagnostic=f.logs.map(s=>JSON.parse(s)).find(s=>s.reminders.error==='email_job_failed');assert.equal(diagnostic.reminders.stage,'recipient_lookup');assert.equal(diagnostic.reminders.code,'42501');assert.equal(JSON.stringify(f.logs).includes('private credentials'),false);
 });

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 export const deliveryId = (user,r,device='') => createHash('sha256').update(JSON.stringify([user,r.eventId,r.occurrence,r.minutes,r.due,r.channel,device])).digest('hex');
-export const checked = result => {if(result.error)throw Object.assign(new Error('Reminder service unavailable.'),{status:503});return result.data;};
+export const checked = result => {if(result.error)throw Object.assign(new Error('Reminder service unavailable.'),{status:503,code:result.error.code});return result.data;};
 export function notificationWorkerPolicy(projectUrl){
   const url=new URL(projectUrl);
   if(url.protocol!=='https:'||!/^([a-z0-9-]+)\.supabase\.co$/.test(url.hostname)||url.port||url.username||url.password)throw new Error('Use the hosted Supabase project URL for notifications.');

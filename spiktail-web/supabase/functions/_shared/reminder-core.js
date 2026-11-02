@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
 var deliveryId = (user, r, device = "") => createHash("sha256").update(JSON.stringify([user, r.eventId, r.occurrence, r.minutes, r.due, r.channel, device])).digest("hex");
 var checked = (result) => {
-  if (result.error) throw Object.assign(new Error("Reminder service unavailable."), { status: 503 });
+  if (result.error) throw Object.assign(new Error("Reminder service unavailable."), { status: 503, code: result.error.code });
   return result.data;
 };
 
@@ -185,17 +185,78 @@ function dueReminders(data, settings, tier, now = /* @__PURE__ */ new Date()) {
   return result;
 }
 
+// server/reminder-email.js
+var EMAIL_CODES = /* @__PURE__ */ new Set(["validation_error", "authentication_error", "authorization_error", "missing_api_key", "invalid_api_key", "suspended_api_key", "restricted_api_key", "invalid_from_address", "invalid_idempotency_key", "invalid_idempotent_request", "concurrent_idempotent_requests", "missing_required_field", "invalid_parameter", "unprocessable_entity", "rate_limit_exceeded", "daily_quota_exceeded", "monthly_quota_exceeded", "application_error", "internal_server_error", "api_error", "security_error"]);
+var EMAIL_REASONS = /* @__PURE__ */ new Set(["sender_domain_not_verified", "invalid_api_key", "testing_recipient_restriction", "key_restriction", "invalid_sender", "invalid_recipient", "invalid_subject", "invalid_body", "unknown"]);
+function safeEmailFailure(error) {
+  return { provider: "resend", statusCode: Number.isInteger(error?.statusCode) && error.statusCode >= 400 && error.statusCode <= 599 ? error.statusCode : 0, code: EMAIL_CODES.has(error?.providerCode) ? error.providerCode : "unknown", reason: EMAIL_REASONS.has(error?.safeReason) ? error.safeReason : "unknown" };
+}
+async function emailError(response) {
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    body = {};
+  }
+  const code = EMAIL_CODES.has(body?.name) ? body.name : "unknown";
+  const message = typeof body?.message === "string" ? body.message : "";
+  let reason = "unknown";
+  if (/domain[^\n]*not verified/i.test(message)) reason = "sender_domain_not_verified";
+  else if (/(?:api key is invalid|invalid api key)/i.test(message)) reason = "invalid_api_key";
+  else if (/(?:testing emails|only send[^\n]*own email)/i.test(message)) reason = "testing_recipient_restriction";
+  else if (/restricted[^\n]*(?:key|domain)|key[^\n]*restricted/i.test(message)) reason = "key_restriction";
+  else if (code === "invalid_from_address" || /\bfrom\b/i.test(message) && /\b(?:invalid|required|missing|must|format)\b/i.test(message)) reason = "invalid_sender";
+  else if (/\b(?:to|recipient)\b/i.test(message) && /\b(?:invalid|required|missing|must|format)\b/i.test(message)) reason = "invalid_recipient";
+  else if (/\bsubject\b/i.test(message) && /\b(?:invalid|required|missing|must)\b/i.test(message)) reason = "invalid_subject";
+  else if (/\b(?:html|text)\b/i.test(message) && /\b(?:invalid|required|missing|must)\b/i.test(message)) reason = "invalid_body";
+  return Object.assign(new Error("Reminder email delivery failed."), { provider: "resend", statusCode: response.status, providerCode: code, safeReason: reason, retryable: response.status === 429 || response.status >= 500 || response.status === 409 && code === "concurrent_idempotent_requests" });
+}
+function emailSender(env, fetchImpl = fetch) {
+  const origin = new URL(env.APP_ORIGIN).origin;
+  return async (address, event, id) => {
+    const response = await fetchImpl("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `reminder/${id}` }, body: JSON.stringify({ from: env.MAIL_FROM, to: address, subject: "Your Spiketail event reminder", text: `${event.title}
+${event.date} at ${event.start} (${event.timeZone})
+
+Open Spiketail: ${origin}/?reminderDate=${event.date}
+
+Manage or turn off email reminders: ${origin}/settings?section=notifications` }), signal: AbortSignal.timeout(1e4) });
+    if (!response.ok) throw await emailError(response);
+  };
+}
+
+// server/reminder-diagnostics.js
+var DATABASE_CODES = /* @__PURE__ */ new Set(["42501", "42P01", "42883", "42703", "23502", "23503", "23505", "22023", "22P02", "57014", "PGRST116", "PGRST202", "PGRST203", "PGRST205", "PGRST301", "PGRST302"]);
+function safeFailure(error) {
+  if (DATABASE_CODES.has(error?.code)) return error.code;
+  if (error?.name === "TimeoutError" || error?.name === "AbortError") return "request_timeout";
+  return "unclassified";
+}
+function reminderServiceKey(env) {
+  try {
+    const keys = JSON.parse(env.SUPABASE_SECRET_KEYS || "{}");
+    if (typeof keys.default === "string" && keys.default) return keys.default;
+  } catch {
+  }
+  return env.SUPABASE_SERVICE_ROLE_KEY || null;
+}
+
 // server/reminder-worker.js
-async function runReminders({ db, sendPush, sendEmail, now = () => /* @__PURE__ */ new Date(), log = console.log, shouldStop = () => false }) {
+async function runReminders({ db, sendPush, sendEmail, now = () => /* @__PURE__ */ new Date(), log = console.log, shouldStop = () => false, onStage = () => {
+} }) {
   const counts = { queued: 0, sent: 0, cancelled: 0, retried: 0, failed: 0 };
+  onStage("cleanup");
   checked(await db.rpc("cleanup_reminders"));
   let cursor = null;
   for (; ; ) {
     if (shouldStop()) throw new Error("Reminder worker time budget reached.");
+    onStage("scan_accounts");
     const accounts = checked(await db.rpc("reminder_accounts", { p_after: cursor }));
     for (const a of accounts) {
+      onStage("load_devices");
       const devices = checked(await db.from("push_devices").select("id").eq("user_id", a.user_id));
+      onStage("expand_events");
       const rows = dueReminders(a.data, a.settings, a.tier, now()).flatMap((r) => r.channel === "device" ? devices.map((d) => ({ ...r, deviceId: d.id })) : [r]).map((r) => ({ id: deliveryId(a.user_id, r, r.deviceId), user_id: a.user_id, channel: r.channel, payload: r, due_at: r.due }));
+      onStage("queue_deliveries");
       for (let i = 0; i < rows.length; i += 100) {
         checked(await db.from("reminder_deliveries").upsert(rows.slice(i, i + 100), { onConflict: "id", ignoreDuplicates: true }));
         counts.queued += rows.slice(i, i + 100).length;
@@ -207,10 +268,12 @@ async function runReminders({ db, sendPush, sendEmail, now = () => /* @__PURE__ 
   const lease = randomUUID();
   for (; ; ) {
     if (shouldStop()) throw new Error("Reminder worker time budget reached.");
+    onStage("claim_deliveries");
     const jobs = checked(await db.rpc("claim_reminder_deliveries", { p_lease: lease, p_limit: 5 }));
     if (!jobs.length) break;
     for (const job of jobs) {
       if (shouldStop()) throw new Error("Reminder worker time budget reached.");
+      let phase = "validation";
       async function finish(status, extra = {}) {
         checked(await db.from("reminder_deliveries").update({ status, lease: null, ...extra }).eq("id", job.id).eq("lease", lease));
       }
@@ -226,12 +289,14 @@ async function runReminders({ db, sendPush, sendEmail, now = () => /* @__PURE__ 
           continue;
         }
         if (job.channel === "email") {
+          phase = "recipient_lookup";
           const user = checked(await db.auth.admin.getUserById(job.user_id)).user;
           if (!user?.email_confirmed_at) {
             await finish("cancelled");
             counts.cancelled++;
             continue;
           }
+          phase = "email_budget";
           const permitted = checked(await db.rpc("take_rate", { p_bucket: `reminder-email:${job.user_id}`, p_limit: 60, p_seconds: 3600 }));
           if (!permitted) {
             await finish("failed");
@@ -246,6 +311,7 @@ async function runReminders({ db, sendPush, sendEmail, now = () => /* @__PURE__ 
             counts.failed++;
             continue;
           }
+          phase = "email_provider";
           await sendEmail(user.email, current, job.id);
         } else {
           const device = checked(await db.from("push_devices").select("subscription,session_hash").eq("id", job.payload.deviceId).eq("user_id", job.user_id).maybeSingle());
@@ -263,9 +329,18 @@ async function runReminders({ db, sendPush, sendEmail, now = () => /* @__PURE__ 
           }
           await sendPush(device.subscription, current, { id: job.id, hideDetails: preferences.settings.hideDetails !== false, deviceId: job.payload.deviceId, sessionHash: device.session_hash });
         }
+        phase = "store_result";
         await finish("sent", { delivered_at: now().toISOString() });
         counts.sent++;
       } catch (error) {
+        if (job.channel === "email" && phase === "email_provider") {
+          log(JSON.stringify({ reminders: { error: "email_delivery_failed", ...safeEmailFailure(error) } }));
+          if (error.provider === "resend" && error.retryable === false) {
+            await finish("failed");
+            counts.failed++;
+            continue;
+          }
+        } else if (job.channel === "email") log(JSON.stringify({ reminders: { error: "email_job_failed", stage: phase, code: safeFailure(error) } }));
         if ([404, 410].includes(error.statusCode) && job.channel === "device") {
           checked(await db.from("push_devices").delete().eq("id", job.payload.deviceId).eq("user_id", job.user_id));
           await finish("cancelled");
@@ -332,25 +407,42 @@ function pushSender(env) {
   };
 }
 
-// server/reminder-email.js
-function emailSender(env, fetchImpl = fetch) {
-  const origin = new URL(env.APP_ORIGIN).origin;
-  return async (address, event, id) => {
-    const response = await fetchImpl("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `reminder/${id}` }, body: JSON.stringify({ from: env.MAIL_FROM, to: address, subject: "Your Spiketail event reminder", text: `${event.title}
-${event.date} at ${event.start} (${event.timeZone})
-
-Open Spiketail: ${origin}/?reminderDate=${event.date}
-
-Manage or turn off email reminders: ${origin}/settings?section=notifications` }), signal: AbortSignal.timeout(1e4) });
-    if (!response.ok) throw new Error("Reminder email delivery failed.");
-  };
+// server/reminder-email-probe.js
+import { randomUUID as randomUUID2 } from "node:crypto";
+async function probeOwnerEmail({ db, sendEmail, now = /* @__PURE__ */ new Date() }) {
+  if (!checked(await db.rpc("take_rate", { p_bucket: "owner-email-probe", p_limit: 1, p_seconds: 120 }))) return { ok: false, error: "probe_rate_limited" };
+  let cursor = null, owner = null;
+  for (; ; ) {
+    const accounts = checked(await db.rpc("reminder_accounts", { p_after: cursor }));
+    for (const account of accounts) {
+      const access = checked(await db.rpc("account_access", { p_user: account.user_id, p_preview: null }));
+      if (access.role === "admin" && account.settings.email === true) {
+        owner = account;
+        break;
+      }
+    }
+    if (owner || accounts.length < 100) break;
+    cursor = accounts.at(-1).user_id;
+  }
+  if (!owner) return { ok: false, error: "verified_opted_in_owner_not_found" };
+  const day = now.toISOString().slice(0, 10);
+  for (const [bucket, limit, seconds] of [[`reminder-email:${owner.user_id}`, 60, 3600], [`reminder-email-free-day:${day}`, 50, 86400], [`reminder-email-free-month:${day.slice(0, 7)}`, 1e3, 2764800]]) {
+    if (!checked(await db.rpc("take_rate", { p_bucket: bucket, p_limit: limit, p_seconds: seconds }))) return { ok: false, error: "email_budget_reached" };
+  }
+  const timeZone = owner.settings.timeZone || "UTC", parts = zonedParts(now, timeZone);
+  try {
+    await sendEmail(owner.email, { title: "Spiketail email delivery test", date: zoneDay(now, timeZone), start: `${parts.hour}:${parts.minute}`, timeZone }, `owner-probe-${randomUUID2()}`);
+    return { ok: true, accepted: true };
+  } catch (error) {
+    return { ok: false, error: "email_delivery_failed", ...safeEmailFailure(error) };
+  }
 }
 
 // server/reminder-edge.js
 function createReminderEdgeHandler({ env, createClient, run = runReminders, clock = Date.now, log = console.log, fetchImpl = fetch }) {
   let db;
   function client() {
-    return db ??= createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: (url, options = {}) => fetchImpl(url, { ...options, signal: AbortSignal.timeout(1e4) }) } });
+    return db ??= createClient(env.SUPABASE_URL, reminderServiceKey(env), { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: (url, options = {}) => fetchImpl(url, { ...options, signal: AbortSignal.timeout(1e4) }) } });
   }
   return async (request) => {
     const origin = request.headers.get("origin"), path = new URL(request.url).pathname;
@@ -378,21 +470,41 @@ function createReminderEdgeHandler({ env, createClient, run = runReminders, cloc
         return json({ error: "Reminder verification unavailable." }, 503);
       }
     }
-    if (!path.endsWith("/spiketail-reminders")) return json({ error: "Not found." }, 404);
+    const emailProbe = path.endsWith("/spiketail-reminders/email-check");
+    if (!path.endsWith("/spiketail-reminders") && !emailProbe) return json({ error: "Not found." }, 404);
     if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
     if (!secretMatches(bearer, env.REMINDER_CRON_SECRET)) return json({ error: "Unauthorized." }, 401);
     if (env.REMINDERS_ENABLED !== "true") return json({ enabled: false });
+    let stage = "configuration";
+    log(JSON.stringify({ reminders: { status: "started", release: "diagnostics-v1" } }));
     try {
-      for (const key of ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "APP_ORIGIN", "RESEND_API_KEY", "MAIL_FROM", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"]) if (!env[key]) throw new Error("Incomplete configuration.");
+      const missing = ["SUPABASE_URL", "APP_ORIGIN", "RESEND_API_KEY", "MAIL_FROM", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"].filter((key) => !env[key]);
+      if (!reminderServiceKey(env)) missing.push("SUPABASE_ADMIN_KEY");
+      if (missing.length) {
+        log(JSON.stringify({ reminders: { error: "missing_configuration", missing } }));
+        return json({ error: "Reminder configuration is incomplete.", missing }, 500);
+      }
       if (new URL(env.APP_ORIGIN).protocol !== "https:") throw new Error("HTTPS required.");
+      stage = "database_client";
       const database = client();
+      if (emailProbe) {
+        stage = "owner_email_probe";
+        return json(await probeOwnerEmail({ db: database, sendEmail: emailSender(env, fetchImpl), now: new Date(clock()) }));
+      }
+      stage = "scheduler_throttle";
       if (!checked(await database.rpc("take_rate", { p_bucket: "reminder-worker-minute", p_limit: 1, p_seconds: 55 }))) return json({ alreadyRunning: true }, 202);
       const deadline = clock() + 45e3;
-      const counts = await run({ db: database, sendPush: pushSender(env), sendEmail: emailSender(env, fetchImpl), now: () => new Date(clock()), shouldStop: () => clock() >= deadline, log });
+      stage = "delivery_setup";
+      const sendPush = pushSender(env), sendEmail = emailSender(env, fetchImpl);
+      stage = "worker";
+      const counts = await run({ db: database, sendPush, sendEmail, now: () => new Date(clock()), shouldStop: () => clock() >= deadline, log, onStage: (next) => {
+        stage = next;
+      } });
       return json({ ok: true, counts });
-    } catch {
-      log(JSON.stringify({ reminders: { error: "worker_failed" } }));
-      return json({ error: "Reminder job failed. Check configuration and function logs." }, 500);
+    } catch (error) {
+      const diagnostic = { error: "worker_failed", stage, code: safeFailure(error) };
+      log(JSON.stringify({ reminders: diagnostic }));
+      return json({ ...diagnostic, message: "Reminder job failed. Check function logs for this stage/code." }, 500);
     }
   };
 }
