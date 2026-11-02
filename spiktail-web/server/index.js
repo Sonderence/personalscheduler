@@ -1,3 +1,4 @@
+import { pushSender } from './push.js';
 import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
@@ -32,11 +33,21 @@ async function sendUsername(address,username) {
   });
   if(!response.ok) throw new Error('Recovery email could not be sent.');
 }
+const remindersEnabled=process.env.REMINDERS_ENABLED==='true';
+const sendPush=remindersEnabled?pushSender(process.env):null;
+if(remindersEnabled){
+  const check=await db.from('reminder_settings').select('user_id').limit(0);
+  if(check.error)throw new Error('Apply supabase/migrations/202611020001_event_reminders.sql before enabling reminders.');
+  if(!sendPush)throw new Error('Configure VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT to enable device notifications.');
+}
 const app=createApp({db,authClient,origin,production,rateSecret:process.env.RATE_LIMIT_SECRET,sendUsername,
+  remindersEnabled,pushPublicKey:sendPush?process.env.VAPID_PUBLIC_KEY:null,
+  sendTestPush:sendPush?subscription=>sendPush(subscription,{title:"Spiketail test notification",date:new Date().toISOString().slice(0,10),start:"",timeZone:"UTC",due:new Date().toISOString()},{hideDetails:false}):null,
   trustProxy:process.env.TRUST_PROXY_HOPS ? Number(process.env.TRUST_PROXY_HOPS) : false});
 const dist=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../dist');
 app.get(['/about','/about/'],(req,res)=>res.sendFile(path.join(dist,'about/index.html')));
 app.get(['/try','/try/'],(req,res)=>{res.set('X-Robots-Tag','noindex, follow');res.sendFile(path.join(dist,'try/index.html'));});
+app.get('/reminder-sw.js',(req,res)=>{res.set('Cache-Control','no-cache');res.type('application/javascript').sendFile(path.join(dist,'reminder-sw.js'));});
 app.use(express.static(dist,{index:false}));
 app.get('/{*path}',(req,res)=>res.sendFile(path.join(dist,'index.html')));
 app.listen(Number(process.env.PORT || 3001),'0.0.0.0',()=>console.log('Spiketail server ready.'));

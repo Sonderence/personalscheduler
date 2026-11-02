@@ -93,8 +93,8 @@ export function occurrenceExists(series,date){
   if(p<0 || !candidates(series,p).includes(date) || r.end==='until' && date>r.until)return false;
   return r.end!=='count' || occurrenceRank(series,date)!==null;
 }
-const basicFields=['title','date','start','end','endNextDay','description','color'];
-export function eventDetails(event){return {title:event.title,date:event.date,start:event.start,end:event.end,endNextDay:Boolean(event.endNextDay),description:event.description,color:event.color};}
+const basicFields=['title','date','start','end','endNextDay','description','color','reminders','reminderTimeZone'];
+export function eventDetails(event){return {title:event.title,date:event.date,start:event.start,end:event.end,endNextDay:Boolean(event.endNextDay),description:event.description,color:event.color,...(event.reminders===undefined?{}:{reminders:event.reminders,reminderTimeZone:event.reminderTimeZone})};}
 function instance(series,date,override={}){
   return {...series,...override,id:`${series.id}@${date}`,seriesId:series.id,occurrenceDate:date,date:override.date||date};
 }
@@ -151,7 +151,7 @@ export function changeSeries(events,{seriesId,originalDate,edited,previous,scope
     if(!recurrenceEqual(series.recurrence,edited.recurrence))throw new Error('Repeat changes must apply to the series.');
     return events.map(e=>e.id!==seriesId?e:{...e,exceptions:{...e.exceptions,[originalDate]:eventDetails(edited)}});
   }
-  const changes=Object.fromEntries(basicFields.filter(k=>eventDetails(previous)[k]!==eventDetails(edited)[k]).map(k=>[k,eventDetails(edited)[k]]));
+  const changes=Object.fromEntries(basicFields.filter(k=>JSON.stringify(eventDetails(previous)[k])!==JSON.stringify(eventDetails(edited)[k])).map(k=>[k,eventDetails(edited)[k]]));
   const scheduleChanged=changes.date!==undefined || !recurrenceEqual(series.recurrence,edited.recurrence);
   const patch={...changes};delete patch.date;
   let recurrence=edited.recurrence?{...edited.recurrence}:null;

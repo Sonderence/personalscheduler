@@ -111,6 +111,7 @@ This README introduces the product. Configuration and operational details live i
 | Guide | Covers |
 | --- | --- |
 | [Setup and deployment](spiktail-web/SETUP.md) | Database migrations, server configuration, email delivery, local development, deployment, and verification. |
+| [Event reminder setup](spiktail-web/REMINDERS.md) | Opt-in device, in-app, and email reminders; tier limits; scheduled delivery; and device verification. |
 | [Private beta administration](spiktail-web/docs/PRIVATE_BETA.md) | Approving emails, removing access, and opening registration later. |
 | [Policy review notes](spiktail-web/docs/POLICY_REVIEW.md) | Policy assumptions and details to review before public launch. |
 | [README artwork](spiktail-web/docs/readme/README.md) | How the sample screenshots and theme previews are produced. |
