@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { checked, deliveryId } from './reminders.js';
+import { checked, deliveryId } from './reminder-common.js';
 import { dueReminders } from '../shared/reminders.js';
 
-export async function runReminders({db,sendPush,sendEmail,now=()=>new Date(),log=console.log}){
+export async function runReminders({db,sendPush,sendEmail,now=()=>new Date(),log=console.log,shouldStop=()=>false}){
   const counts={queued:0,sent:0,cancelled:0,retried:0,failed:0};
   checked(await db.rpc('cleanup_reminders'));
   let cursor=null;
   for(;;){
+    if(shouldStop())throw new Error('Reminder worker time budget reached.');
     const accounts=checked(await db.rpc('reminder_accounts',{p_after:cursor}));
     for(const a of accounts){
       const devices=checked(await db.from('push_devices').select('id').eq('user_id',a.user_id));
@@ -17,9 +18,11 @@ export async function runReminders({db,sendPush,sendEmail,now=()=>new Date(),log
   }
   const lease=randomUUID();
   for(;;){
+    if(shouldStop())throw new Error('Reminder worker time budget reached.');
     const jobs=checked(await db.rpc('claim_reminder_deliveries',{p_lease:lease,p_limit:5}));
     if(!jobs.length)break;
     for(const job of jobs){
+      if(shouldStop())throw new Error('Reminder worker time budget reached.');
       async function finish(status,extra={}){checked(await db.from('reminder_deliveries').update({status,lease:null,...extra}).eq('id',job.id).eq('lease',lease));}
       try{
         const allowed=checked(await db.rpc('user_access_allowed',{p_user:job.user_id}));
@@ -34,6 +37,10 @@ export async function runReminders({db,sendPush,sendEmail,now=()=>new Date(),log
           // Delivery throttles are independent of verification/recovery email limits.
           const permitted=checked(await db.rpc('take_rate',{p_bucket:`reminder-email:${job.user_id}`,p_limit:60,p_seconds:3600}));
           if(!permitted){await finish('failed');counts.failed++;continue;}
+          const day=now().toISOString().slice(0,10),month=day.slice(0,7);
+          const daily=checked(await db.rpc('take_rate',{p_bucket:`reminder-email-free-day:${day}`,p_limit:50,p_seconds:86400}));
+          const monthly=daily&&checked(await db.rpc('take_rate',{p_bucket:`reminder-email-free-month:${month}`,p_limit:1000,p_seconds:2764800}));
+          if(!daily||!monthly){await finish('failed');counts.failed++;continue;}
           await sendEmail(user.email,current,job.id);
         }else{
           const device=checked(await db.from('push_devices').select('subscription,session_hash').eq('id',job.payload.deviceId).eq('user_id',job.user_id).maybeSingle());
@@ -41,7 +48,7 @@ export async function runReminders({db,sendPush,sendEmail,now=()=>new Date(),log
           if(!device||!sessions.some(s=>s.user_id===job.user_id)){await finish('cancelled');counts.cancelled++;continue;}
           const permitted=checked(await db.rpc('take_rate',{p_bucket:`reminder-push:${job.payload.deviceId}`,p_limit:120,p_seconds:3600}));
           if(!permitted){await finish('failed');counts.failed++;continue;}
-          await sendPush(device.subscription,current,{id:job.id,hideDetails:preferences.settings.hideDetails!==false,deviceId:job.payload.deviceId});
+          await sendPush(device.subscription,current,{id:job.id,hideDetails:preferences.settings.hideDetails!==false,deviceId:job.payload.deviceId,sessionHash:device.session_hash});
         }
         await finish('sent',{delivered_at:now().toISOString()});counts.sent++;
       }catch(error){

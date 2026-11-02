@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { DEFAULT_REMINDER_SETTINGS, dueReminders, validateReminderSettings } from '../shared/reminders.js';
 import { requireValue } from '../shared/validation.js';
+import { checked, deliveryId } from './reminder-common.js';
+export { deliveryId } from './reminder-common.js';
 
-export const deliveryId = (user,r,device='') => createHash('sha256').update(JSON.stringify([user,r.eventId,r.occurrence,r.minutes,r.due,r.channel,device])).digest('hex');
 export function validateSubscription(s){
   requireValue(s&&typeof s.endpoint==='string'&&s.endpoint.length<=2048,'Invalid push subscription.');
   let url;try{url=new URL(s.endpoint);}catch{requireValue(false,'Invalid push endpoint.');}
@@ -12,7 +13,6 @@ export function validateSubscription(s){
   requireValue(s.keys&&/^[A-Za-z0-9_-]{87}$/.test(s.keys.p256dh)&&/^[A-Za-z0-9_-]{22}$/.test(s.keys.auth),'Invalid push encryption keys.');
   return {endpoint:url.href,keys:{p256dh:s.keys.p256dh,auth:s.keys.auth}};
 }
-export const checked = result => {if(result.error)throw Object.assign(new Error('Reminder service unavailable.'),{status:503});return result.data;};
 export function installReminderRoutes(app,{db,session,rate,now,pushPublicKey,sendTestPush,enabled}){
   app.use('/api/reminders',session,(req,res,next)=>{
     if(!enabled){if(req.method==='GET'&&req.path==='/settings')return res.json({settings:null,pushPublicKey:null,deviceEnabled:false,configured:false});return res.status(503).json({error:'Event reminders have not been enabled by the project owner yet.'});}next();

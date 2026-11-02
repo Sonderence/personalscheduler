@@ -1,76 +1,152 @@
-# Event reminders
+# Event reminders — free hosting setup
 
-The initial release supports opt-in Web Push, in-app cards, and Premium/Pro email reminders. Free has one reminder time per event, Premium three, and Pro five. Each time can use Notification, Email, or both; Notification follows the account's device/in-app toggles. No public monthly email quota is introduced. Task reminders, emailed agenda digests, and Pro presets are later phases.
+This version uses **Supabase Cron + one Edge Function**, not a paid Render scheduled job. Keep your existing Render, Supabase, and Resend services on their Free plans. No upgrade, paid cron service, or always-on Render instance is required.
 
-Existing events have no reminders until edited. Account defaults apply to new events only. Changing defaults does not rewrite existing events. The existing daily agenda banner is independent.
+If you stopped after adding the VAPID variables in Render: **keep those keys and keep `REMINDERS_ENABLED=false` there for now.** You do not need to regenerate keys or rerun the reminder migration if it already succeeded. Continue with step 5 below once this revised PR is merged and Render has deployed it.
 
-## Before enabling
+## Free-plan limits
 
-1. Back up the Supabase database using your existing backup/export process.
-2. Open a **new query** in Supabase SQL Editor. Paste the **contents**, not the filename, of `supabase/migrations/202611020001_event_reminders.sql` and run it once, after the existing migrations. It creates server-only tables/functions without changing existing calendar data. Do not replace or rerun older migrations.
-3. Generate a VAPID key pair **locally**, from `spiktail-web`:
+- Supabase currently includes 500,000 Edge Function invocations/month on Free. A once-per-minute job uses about 43,200–44,640/month, plus device-verification requests. These share your project's allowance. See [Supabase pricing](https://supabase.com/pricing).
+- Resend Free currently includes 100 emails/day and 3,000/month, shared with verification/recovery emails and other apps using the same Resend account. This implementation additionally caps **reminder email attempts across the whole Spiketail project** at **50/day and 1,000/month**, using UTC boundaries. When that budget is exhausted, additional email reminders are skipped; device and in-app channels continue. Failed attempts/retries can consume the budget. This leaves headroom but cannot reserve provider capacity used by other apps. See [Resend pricing](https://resend.com/pricing).
+- The app never changes a provider plan, enables pay-as-you-go, or creates paid services. Keep the provider accounts on Free and do not enable paid add-ons. This is a target of $0 additional infrastructure cost within free allowances, not a promise of unlimited usage or uninterrupted delivery. Your existing domain renewal is separate.
+- Free Supabase projects can pause after inactivity, and free plans have resource limits. Review the Supabase usage dashboard and function logs as access grows. No SMS is used.
 
-   ```powershell
-   npm.cmd run reminders:keys
-   ```
+## Setup, in order
 
-   Keep the private key in server environment settings only. Do not paste it into chat, commit it, or prefix it with `VITE_`. Keep the same pair across deployments; rotating it requires devices to register again.
+### 1. Prepare the database
 
-4. Configure the web service and scheduled worker:
+Back up your project first. In a **new Supabase SQL Editor query**, paste the contents of `supabase/migrations/202611020001_event_reminders.sql` and run it once after the existing migrations. Paste SQL contents, not the path. If it already succeeded, do not rerun it. This revision does not require a replacement table migration.
 
-   ```dotenv
-   REMINDERS_ENABLED=true
-   VAPID_PUBLIC_KEY=<generated public key>
-   VAPID_PRIVATE_KEY=<generated private key; server only>
-   VAPID_SUBJECT=https://spiketailtasks.com
-   ```
+### 2. Generate notification keys if you have not already
 
-   The web service retains its current environment variables. The worker also needs `NODE_ENV=production`, `APP_ORIGIN=https://spiketailtasks.com`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, and `MAIL_FROM`. Reuse existing values through Render's private environment settings. Neither Supabase's service-role key nor Resend/VAPID private keys enter the frontend. The public VAPID key is returned by the authenticated settings endpoint.
+From PowerShell:
 
-## Render scheduled job
+```powershell
+cd "C:\Users\pwrig\OneDrive\Documents\ChatGPT\Code\repository\spiktail-web"
+npm.cmd run reminders:keys
+```
 
-Create a separate **Cron Job** connected to the same repository and deployment branch:
+Keep the same key pair across Render and Supabase. Private keys stay in server/Edge Function secret settings, never frontend code, GitHub, or chat.
 
-| Field | Value |
+### 3. Merge the revised feature and let Render deploy
+
+Review PR #14 and its checks. Keep reminders disabled while deploying this revision. The normal web service still handles account settings and in-app display; it no longer needs to be awake to schedule reminders or verify background push.
+
+### 4. Keep your existing Render variables
+
+In Render → Spiketail web service → Environment:
+
+| Key | Value |
 | --- | --- |
-| Root directory | `spiktail-web` |
-| Build command | `npm ci --omit=dev` |
-| Command | `npm run reminders:run` |
-| Schedule | `* * * * *` (every minute; Render uses UTC) |
-| Environment | Server variables listed above |
+| `REMINDERS_ENABLED` | `false` until step 8 |
+| `VAPID_PUBLIC_KEY` | Your existing generated public key |
+| `VAPID_PRIVATE_KEY` | Your existing generated private key |
+| `VAPID_SUBJECT` | `https://spiketailtasks.com` |
 
-This is separate from the web service. Do not run the scheduler inside a browser tab or depend on a sleeping web server to schedule reminders. Render cron is paid compute; review its [current pricing and scheduling documentation](https://render.com/docs/cronjobs) before creating it. A minute schedule provides minute-level reminders, not second-level precision.
+Retain your existing Supabase, Resend, origin, and authentication variables. **Do not create a Render Cron Job, Background Worker, or paid instance.** Adding environment values alone does not create any of those services.
 
-Apply the migration before enabling the web service and cron job. Deploy the web version with `REMINDERS_ENABLED` unset/false if infrastructure is not ready: existing calendar features continue working and notification settings state that reminders are not enabled. Enabling the flag requires the migration and VAPID configuration. Set the flag false and suspend the cron job to stop reminder delivery without deleting calendar data.
+### 5. Add secrets in Supabase Edge Functions
 
-## Local checks
+Open your Supabase project → **Edge Functions → Secrets**. Add these values privately there:
 
-Start the usual API and Vite terminals. Set the reminder variables in the ignored server `.env`, restart the API, then run `npm.cmd run reminders:run` in a third terminal whenever testing a due reminder. The command runs one scan and exits; production's cron invokes it each minute. No real provider emails/push messages are sent by automated tests.
+| Secret | Value |
+| --- | --- |
+| `APP_ORIGIN` | `https://spiketailtasks.com` (no trailing slash) |
+| `RESEND_API_KEY` | Same existing value used in Render |
+| `MAIL_FROM` | Same existing verified sender used in Render |
+| `VAPID_PUBLIC_KEY` | Same public key as Render |
+| `VAPID_PRIVATE_KEY` | Same private key as Render |
+| `VAPID_SUBJECT` | `https://spiketailtasks.com` |
+| `REMINDERS_ENABLED` | `false` for now |
+| `REMINDER_CRON_SECRET` | A new random secret generated below |
 
-1. Sign in; visit Account settings → Notifications & reminders. All new delivery toggles default off.
-2. Enable in-app reminders, save, and create an event a few minutes ahead with an at-start reminder. Confirm a quiet card appears after the worker scan and visible-tab poll (up to another 30 seconds). Open event navigates to that event's Day view. Dismiss does not change the event.
-3. Enable on this device, accept browser permission, and send a test notification. Create a future event, close its tab, and verify device delivery. On iPhone/iPad install the Home Screen web app first. Permissions are per browser/device; denied permission must be changed through the browser's site settings. The preview at `/try` never registers push or sends email.
-4. While previewing Premium/Pro, enable email and use Email or both on an event. Verify delivery in Resend and your verified account inbox. Security/recovery email remains independent of reminder preferences.
-5. Edit, move, or delete the event before its reminder. Also test deleting one recurring occurrence and disconnecting/logging out of a device. Confirm cancelled work does not deliver. Changing your password revokes all device sessions.
-6. Check Free/Premium/Pro previews for the 1/3/5 caps and disabled Free email controls. Background deliveries use the **actual account entitlement**, not a temporary owner preview; the owner remains Pro. For future real subscriptions, update the existing server/database `account_access` entitlement authority rather than trusting client tier values.
+Supabase provides `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` automatically inside hosted functions; do not put these in browser code or rename reserved Supabase variables.
 
-## Delivery and privacy behavior
+Generate the **separate cron secret** locally:
 
-- Reminder times store an explicit IANA time zone per event. Travel does not move an existing reminder's scheduled instant. Series follow wall-clock time in that zone. A repeated fall-back wall time uses its earlier occurrence; a nonexistent spring-forward wall time is skipped. The event editor displays the zone.
-- Quiet hours use the settings time zone. Reminders due inside quiet hours are skipped, not postponed or replayed in a morning burst. Equal start/end disables the quiet interval. System Focus settings may independently silence notifications.
-- A bounded five-minute catch-up window tolerates brief outages; at-start reminders expire one minute after the start. Older notifications are dropped. Network/browser/OS policies can delay or prevent delivery. This is not an exact alarm service.
-- The worker expands at most a four-week lead window, preserves recurring exceptions, and rechecks current event data, account access, tier, and toggles before sending. Edits committed after a provider has accepted a message cannot retract that message.
-- A database outbox has unique account/occurrence/time/channel/device keys. Leases prevent concurrent claims. Transient failures retry up to four attempts with backoff inside the freshness window. Resend idempotency keys protect email retries; stable notification tags replace repeated device alerts. End-to-end exactly-once delivery is not guaranteed by push networks.
-- Initial abuse guardrails are 60 reminder emails/account/hour and 120 pushes/device/hour, independent of security email limits. Excess jobs fail rather than flooding recipients. Monitor counts before changing these operational limits or offering public paid quotas.
-- Push subscriptions are encrypted by the Web Push protocol in transit and stored only in server-accessible database tables. They are bound to application sessions: logout, password change, session expiry, and account deletion invalidate them. Session checks never extend the 36-hour inactivity period. Account email can continue after logout when explicitly enabled.
-- Device notification details are hidden by default. The notification service worker checks the signed-in device again before displaying a queued message; if it cannot verify the session, it fails closed. This also means a sleeping/unavailable web API can prevent display: use an always-available production web service for reliable push verification. The service worker never caches private account data.
-- In-app claims are once per account, across open tabs/devices. Device notifications go to each registered device, as enabled. Only three cards are shown at once; they can be dismissed without interrupting work.
-- Delivery rows expire after 30 days via worker cleanup. Account deletion cascades settings, devices, and delivery rows. Logs contain counts only, never titles, addresses, credentials, or endpoint URLs. Hosting/email/push providers retain their own operational logs under their policies.
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
 
-## Operations and future native app
+Copy that output into `REMINDER_CRON_SECRET` in Supabase Secrets. It is not the VAPID private key. Keep it private; you will copy the same cron secret into Vault in step 7. Do not paste it into a chat, command argument, or committed file.
 
-Each run emits aggregate queued, sent, cancelled, retried, and failed counts to Render logs. `queued` counts candidate upserts (including duplicates), not new unique jobs. Failed cron runs exit nonzero; enable Render failure notifications and inspect sustained failures/retries. Monitor cron duration, database growth, and provider volume before opening access broadly. The first implementation scans opted-in accounts in pages of 100; larger deployments should move schedule indexing/expansion to change-driven jobs before this scan approaches one minute.
+### 6. Deploy the function from your local project
 
-The shared reminder representation and backend entitlement checks are platform-independent. A future native Apple client can use the same account defaults, event reminder times, time zones, and limits with APNs/local notification adapters. Native token storage, permission handling, offline scheduling, and suppression of duplicate local/remote notifications must be implemented and tested at that stage. No new task timing or task-duration features are introduced here.
+Open PowerShell in the app directory. These commands use the Supabase CLI and its API bundler; **Docker is not required**:
 
-Validation: `npm.cmd test`, `npm.cmd run test:browser`, `npm.cmd run lint`, and `npm.cmd run build`. Automated coverage includes real PostgreSQL migration/privilege checks, schedule/DST/recurrence tests, API authorization/tier validation, outbox retry/cancellation tests, and browser settings/editor/toast tests. Actual iOS/macOS/Windows delivery requires the device smoke checks above.
+```powershell
+cd "C:\Users\pwrig\OneDrive\Documents\ChatGPT\Code\repository\spiktail-web"
+npm.cmd run reminders:bundle
+npx.cmd --yes supabase@3.0.0 login
+npx.cmd --yes supabase@3.0.0 functions deploy spiketail-reminders --remote=YOUR_PROJECT_REF --use-api
+```
+
+Replace `YOUR_PROJECT_REF` with the identifier between `https://` and `.supabase.co` in your project's Supabase URL. The CLI login opens its own secure authentication flow; do not share its access token here. If this checkout predates the revised PR, update it first using your normal Git workflow.
+
+The committed `supabase/config.toml` sets `verify_jwt=false` **only for this function** because it authenticates custom scoped credentials itself: a strong cron secret or a signed five-minute device ticket. Do not remove those code-level checks, and do not disable JWT verification for unrelated functions.
+
+### 7. Configure the scheduler in Supabase
+
+In your Supabase project, open **Vault** (under its integrations/database area) and add two secrets through the dashboard:
+
+| Vault secret name | Value |
+| --- | --- |
+| `spiketail_project_url` | Your `https://YOUR_PROJECT_REF.supabase.co` URL, without a trailing slash |
+| `spiketail_reminder_cron_secret` | Exactly the same value as Edge Functions' `REMINDER_CRON_SECRET` |
+
+Then open `supabase/setup/schedule-reminders.sql` locally:
+
+```powershell
+notepad ".\supabase\setup\schedule-reminders.sql"
+```
+
+Paste its contents into a **new SQL Editor query** and run it. It enables the needed extensions and creates the `spiketail-event-reminders` job every minute. The SQL contains only Vault secret names, not your private values. Rerunning this setup updates the same named job instead of creating duplicates.
+
+Open Supabase → **Cron** to see the job and its execution history. Open Edge Functions → **spiketail-reminders → Logs** to see worker results. A successful Cron HTTP submission alone does not prove the function returned HTTP 200; check the function's status/logs too. Supabase's [scheduling documentation](https://supabase.com/docs/guides/functions/schedule-functions) describes the underlying Cron/Vault/HTTP integration.
+
+### 8. Enable and test
+
+1. In **Supabase Edge Functions Secrets**, change `REMINDERS_ENABLED` to `true`.
+2. In **Render Environment**, change `REMINDERS_ENABLED` to `true`, then save and deploy. The name must be uppercase. Both switches are required; neither upgrades a service.
+3. Sign in → Account settings → Notifications & reminders. Enable the desired channels and save. All channels initially default off.
+4. Enable on this device, grant permission, and send a test notification. On iPhone/iPad first install Spiketail as a Home Screen web app.
+5. Create an event a few minutes ahead with an at-start reminder. Wait for a scheduled run and, for in-app cards, up to another 30 seconds for a visible-tab poll. Verify device delivery with the tab closed, then eligible email delivery in Resend. Explicitly choose Email or Both on the event to send email.
+6. Test editing/deleting events, recurring exceptions, logout, and a second device. Logout, password changes, access revocation, and the 36-hour inactivity deadline invalidate device tickets. Actual device/Resend smoke checks are still required after deployment; automated tests do not contact providers.
+
+## Pause safely
+
+- Set `REMINDERS_ENABLED=false` in **both** Supabase Edge Function Secrets and Render. Redeploy Render.
+- To stop scheduled invocations entirely, run this in SQL Editor:
+
+  ```sql
+  select cron.unschedule('spiketail-event-reminders');
+  ```
+
+No event data or preferences are deleted. To resume, rerun the schedule setup and enable both switches. Rotating the cron secret requires updating it in both Edge Function Secrets and Vault. Keep your VAPID pair unchanged unless intentionally re-registering devices.
+
+## Behavior and implementation
+
+Free supports one reminder time/event; Premium three; Pro five. Each time uses Notification, Email, or Both. Notification follows device/in-app toggles; email also requires a paid Spiketail entitlement and email opt-in. Provider Free plans and Spiketail subscription tiers are separate concepts. Existing events do not acquire reminders automatically. Defaults apply to new events only; existing saved reminders remain editable. The existing daily agenda banner remains independent. Task reminders, emailed agenda digests, and Pro presets remain later phases.
+
+Reminder times store an IANA time zone and survive travel. Recurring events use wall-clock time in that zone: fall-back repeats choose the earlier instant, and nonexistent spring-forward times are skipped. Quiet hours skip reminders instead of postponing them. Delivery is minute-level and best-effort; network/OS/Focus settings can prevent it. Jobs older than five minutes are dropped; at-start alerts expire one minute after the event starts.
+
+The server-only outbox retains stable per-account/occurrence/time/channel/device keys, short leases, revalidation of current event/access/tier data, and up to four retry attempts within the freshness window. Resend retries use idempotency keys. Web Push uses stable notification tags. End-to-end exactly-once delivery is not guaranteed. Device registration is bound to a session, and logout clears existing alerts in that browser. The worker uses actual entitlements, not a temporary owner tier preview.
+
+Background verification uses a signed ticket valid for at most five minutes and bound to the device's current session. Supabase checks session expiry/revocation, account access, quiet hours, and privacy before the service worker displays it. This request sends no Render cookies, service-role credentials, or VAPID private key and grants no access to calendar data. No request to the sleeping Render service is needed. If verification is unavailable, display fails closed. Notification details are hidden by default. The service worker never caches private account data.
+
+A 45-second worker budget and a shared invocation throttle limit overlapping runs. Free Edge Functions also have CPU/memory limits; this version targets a small private group. Growing calendars/account counts should be measured before increasing usage. Logs contain aggregate counts or generic failure markers, never addresses, event titles, tokens, or keys. Delivery rows expire after 30 days via scheduled cleanup. Account deletion cascades settings, devices, and deliveries; provider backups/logs retain their separate policies.
+
+## Development checks
+
+The same tested server/shared source is packaged into `supabase/functions/_shared/reminder-core.js`. Run `npm.cmd run reminders:bundle` after changing it; CI checks that the committed bundle matches. Do not hand-edit the bundle. No secrets are read by the build.
+
+```powershell
+npm.cmd run lint
+npm.cmd test
+npm.cmd run build
+npm.cmd run reminders:bundle -- --check
+npm.cmd run test:browser
+npx.cmd --yes deno test --allow-env=ECE_KEYLOG,DEBUG,FORCE_COLOR,NO_COLOR --config supabase/functions/spiketail-reminders/deno.json supabase/functions/spiketail-reminders/runtime_test.ts
+```
+
+Deno tests exercise the actual deployed bundle, scoped authentication, and Web Push encryption/signing without sending notifications. The optional `npm.cmd run reminders:run` command remains for a manual local scan, not a paid hosting requirement; use it only if the Supabase schedule is paused to avoid competing workers. Future native clients can reuse the reminder model, entitlements, and schedules through a native delivery adapter.

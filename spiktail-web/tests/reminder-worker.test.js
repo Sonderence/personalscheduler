@@ -22,7 +22,7 @@ function fixture(){
       if(name==='user_access_allowed')return {data:db.allowed};
       if(name==='account_access')return {data:{tier:a.tier}};
       if(name==='check_app_session')return {data:db.session?[{user_id:'A'}]:[]};
-      if(name==='take_rate')return {data:db.rate};
+      if(name==='take_rate')return {data:db.rate&&!(db.blockFreeBudget&&args.p_bucket.startsWith('reminder-email-free-'))};
       throw new Error('Unexpected RPC '+name);
     },
     from(table){let filters=[],operation='select',values,options;const q={select(){return q;},eq(k,v){filters.push([k,v]);return q;},update(v){operation='update';values=v;return q;},delete(){operation='delete';return q;},upsert(v,o){operation='upsert';values=v;options=o;return q;},maybeSingle(){return q.then(r=>({...r,data:r.data[0]||null}));},then(resolve,reject){return Promise.resolve().then(()=>{
@@ -61,4 +61,7 @@ test('transient provider failures retry with durable backoff and the same email 
 test('expired push subscriptions are removed; delivery throttles cannot send extra email or push',async()=>{
   const f=fixture();f.options.sendPush=async()=>{throw Object.assign(new Error('gone'),{statusCode:410});};await runReminders(f.options);assert.equal(f.tables.push_devices.length,0);
   const blocked=fixture();blocked.db.rate=false;await runReminders(blocked.options);assert.equal(blocked.sent.length,0);assert.equal(blocked.tables.reminder_deliveries.filter(j=>j.status==='failed').length,2);
+});
+test('the free project email budget stops reminder email without touching push or security mail',async()=>{
+  const f=fixture();f.db.blockFreeBudget=true;await runReminders(f.options);assert.deepEqual(f.sent.map(s=>s.channel),['device']);assert.equal(f.tables.reminder_deliveries.find(j=>j.channel==='email').status,'failed');
 });

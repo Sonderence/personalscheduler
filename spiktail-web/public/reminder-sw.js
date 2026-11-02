@@ -3,8 +3,14 @@ self.addEventListener('push',event=>event.waitUntil((async()=>{
   let message;try{message=event.data.json();}catch{return;}
   if(!message||!Number.isFinite(message.expiresAt)||message.expiresAt<Date.now())return;
   if(message.deviceId){
-    // Recheck the session: a queued push must not expose data after logout.
-    try{const response=await fetch(`/api/reminders/device-status?id=${encodeURIComponent(message.deviceId)}`,{credentials:'same-origin',cache:'no-store'});if(!response.ok)return;const status=await response.json();if(!status.allowed)return;if(status.hideDetails){message.title='Spiketail reminder';message.body='An event reminder is ready. Open Spiketail to view it.';}}catch{return;}
+    // Supabase checks a short-lived device ticket, so Render can remain asleep.
+    // The ticket grants no calendar access and becomes invalid on session change.
+    try{
+      const url=new URL(message.verificationUrl);
+      if(url.protocol!=='https:'||!/^([a-z0-9-]+)\.supabase\.co$/.test(url.hostname)||url.port||url.username||url.password||url.pathname!=='/functions/v1/spiketail-reminders/device-status'||url.search||url.hash||typeof message.ticket!=='string')return;
+      const response=await fetch(url.href,{headers:{Authorization:`Bearer ${message.ticket}`},credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)});
+      if(!response.ok)return;const status=await response.json();if(!status.allowed)return;if(status.hideDetails){message.title='Spiketail reminder';message.body='An event reminder is ready. Open Spiketail to view it.';}
+    }catch{return;}
   }
   await self.registration.showNotification(message.title||'Spiketail reminder',{body:message.body||'',icon:'/pwa-192.png',badge:'/pwa-192.png',tag:message.id,data:{date:message.date,eventId:message.eventId},renotify:false});
 })()));
