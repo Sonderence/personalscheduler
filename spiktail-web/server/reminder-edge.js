@@ -5,6 +5,7 @@ import { secretMatches, sessionBinding, verifyDeviceTicket } from './reminder-ti
 import { checked } from './reminder-common.js';
 import { quietAt } from '../shared/reminders.js';
 import { reminderServiceKey, safeFailure } from './reminder-diagnostics.js';
+import { probeOwnerEmail } from './reminder-email-probe.js';
 
 // A cron secret runs jobs; a five-minute device ticket only checks one device's
 // revocation/privacy state. Neither credential grants calendar or account access.
@@ -35,7 +36,8 @@ export function createReminderEdgeHandler({env,createClient,run=runReminders,clo
         return json({allowed:Boolean(row?.settings.device&&!quietAt(clock(),row.settings)),hideDetails:row?.settings.hideDetails!==false});
       }catch{return json({error:'Reminder verification unavailable.'},503);}
     }
-    if(!path.endsWith('/spiketail-reminders'))return json({error:'Not found.'},404);
+    const emailProbe=path.endsWith('/spiketail-reminders/email-check');
+    if(!path.endsWith('/spiketail-reminders')&&!emailProbe)return json({error:'Not found.'},404);
     if(request.method!=='POST')return json({error:'Method not allowed.'},405);
     if(!secretMatches(bearer,env.REMINDER_CRON_SECRET))return json({error:'Unauthorized.'},401);
     if(env.REMINDERS_ENABLED!=='true')return json({enabled:false});
@@ -48,6 +50,7 @@ export function createReminderEdgeHandler({env,createClient,run=runReminders,clo
       if(new URL(env.APP_ORIGIN).protocol!=='https:')throw new Error('HTTPS required.');
       stage='database_client';
       const database=client();
+      if(emailProbe){stage='owner_email_probe';return json(await probeOwnerEmail({db:database,sendEmail:emailSender(env,fetchImpl),now:new Date(clock())}));}
       stage='scheduler_throttle';
       if(!checked(await database.rpc('take_rate',{p_bucket:'reminder-worker-minute',p_limit:1,p_seconds:55})))return json({alreadyRunning:true},202);
       const deadline=clock()+45000;

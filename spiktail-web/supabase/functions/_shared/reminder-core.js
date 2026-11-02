@@ -187,7 +187,7 @@ function dueReminders(data, settings, tier, now = /* @__PURE__ */ new Date()) {
 
 // server/reminder-email.js
 var EMAIL_CODES = /* @__PURE__ */ new Set(["validation_error", "authentication_error", "authorization_error", "missing_api_key", "invalid_api_key", "suspended_api_key", "restricted_api_key", "invalid_from_address", "invalid_idempotency_key", "invalid_idempotent_request", "concurrent_idempotent_requests", "missing_required_field", "invalid_parameter", "unprocessable_entity", "rate_limit_exceeded", "daily_quota_exceeded", "monthly_quota_exceeded", "application_error", "internal_server_error", "api_error", "security_error"]);
-var EMAIL_REASONS = /* @__PURE__ */ new Set(["sender_domain_not_verified", "invalid_api_key", "testing_recipient_restriction", "key_restriction", "invalid_sender", "unknown"]);
+var EMAIL_REASONS = /* @__PURE__ */ new Set(["sender_domain_not_verified", "invalid_api_key", "testing_recipient_restriction", "key_restriction", "invalid_sender", "invalid_recipient", "invalid_subject", "invalid_body", "unknown"]);
 function safeEmailFailure(error) {
   return { provider: "resend", statusCode: Number.isInteger(error?.statusCode) && error.statusCode >= 400 && error.statusCode <= 599 ? error.statusCode : 0, code: EMAIL_CODES.has(error?.providerCode) ? error.providerCode : "unknown", reason: EMAIL_REASONS.has(error?.safeReason) ? error.safeReason : "unknown" };
 }
@@ -205,7 +205,10 @@ async function emailError(response) {
   else if (/(?:api key is invalid|invalid api key)/i.test(message)) reason = "invalid_api_key";
   else if (/(?:testing emails|only send[^\n]*own email)/i.test(message)) reason = "testing_recipient_restriction";
   else if (/restricted[^\n]*(?:key|domain)|key[^\n]*restricted/i.test(message)) reason = "key_restriction";
-  else if (code === "invalid_from_address") reason = "invalid_sender";
+  else if (code === "invalid_from_address" || /\bfrom\b/i.test(message) && /\b(?:invalid|required|missing|must|format)\b/i.test(message)) reason = "invalid_sender";
+  else if (/\b(?:to|recipient)\b/i.test(message) && /\b(?:invalid|required|missing|must|format)\b/i.test(message)) reason = "invalid_recipient";
+  else if (/\bsubject\b/i.test(message) && /\b(?:invalid|required|missing|must)\b/i.test(message)) reason = "invalid_subject";
+  else if (/\b(?:html|text)\b/i.test(message) && /\b(?:invalid|required|missing|must)\b/i.test(message)) reason = "invalid_body";
   return Object.assign(new Error("Reminder email delivery failed."), { provider: "resend", statusCode: response.status, providerCode: code, safeReason: reason, retryable: response.status === 429 || response.status >= 500 || response.status === 409 && code === "concurrent_idempotent_requests" });
 }
 function emailSender(env, fetchImpl = fetch) {
@@ -404,6 +407,37 @@ function pushSender(env) {
   };
 }
 
+// server/reminder-email-probe.js
+import { randomUUID as randomUUID2 } from "node:crypto";
+async function probeOwnerEmail({ db, sendEmail, now = /* @__PURE__ */ new Date() }) {
+  if (!checked(await db.rpc("take_rate", { p_bucket: "owner-email-probe", p_limit: 1, p_seconds: 120 }))) return { ok: false, error: "probe_rate_limited" };
+  let cursor = null, owner = null;
+  for (; ; ) {
+    const accounts = checked(await db.rpc("reminder_accounts", { p_after: cursor }));
+    for (const account of accounts) {
+      const access = checked(await db.rpc("account_access", { p_user: account.user_id, p_preview: null }));
+      if (access.role === "admin" && account.settings.email === true) {
+        owner = account;
+        break;
+      }
+    }
+    if (owner || accounts.length < 100) break;
+    cursor = accounts.at(-1).user_id;
+  }
+  if (!owner) return { ok: false, error: "verified_opted_in_owner_not_found" };
+  const day = now.toISOString().slice(0, 10);
+  for (const [bucket, limit, seconds] of [[`reminder-email:${owner.user_id}`, 60, 3600], [`reminder-email-free-day:${day}`, 50, 86400], [`reminder-email-free-month:${day.slice(0, 7)}`, 1e3, 2764800]]) {
+    if (!checked(await db.rpc("take_rate", { p_bucket: bucket, p_limit: limit, p_seconds: seconds }))) return { ok: false, error: "email_budget_reached" };
+  }
+  const timeZone = owner.settings.timeZone || "UTC", parts = zonedParts(now, timeZone);
+  try {
+    await sendEmail(owner.email, { title: "Spiketail email delivery test", date: zoneDay(now, timeZone), start: `${parts.hour}:${parts.minute}`, timeZone }, `owner-probe-${randomUUID2()}`);
+    return { ok: true, accepted: true };
+  } catch (error) {
+    return { ok: false, error: "email_delivery_failed", ...safeEmailFailure(error) };
+  }
+}
+
 // server/reminder-edge.js
 function createReminderEdgeHandler({ env, createClient, run = runReminders, clock = Date.now, log = console.log, fetchImpl = fetch }) {
   let db;
@@ -436,7 +470,8 @@ function createReminderEdgeHandler({ env, createClient, run = runReminders, cloc
         return json({ error: "Reminder verification unavailable." }, 503);
       }
     }
-    if (!path.endsWith("/spiketail-reminders")) return json({ error: "Not found." }, 404);
+    const emailProbe = path.endsWith("/spiketail-reminders/email-check");
+    if (!path.endsWith("/spiketail-reminders") && !emailProbe) return json({ error: "Not found." }, 404);
     if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
     if (!secretMatches(bearer, env.REMINDER_CRON_SECRET)) return json({ error: "Unauthorized." }, 401);
     if (env.REMINDERS_ENABLED !== "true") return json({ enabled: false });
@@ -452,6 +487,10 @@ function createReminderEdgeHandler({ env, createClient, run = runReminders, cloc
       if (new URL(env.APP_ORIGIN).protocol !== "https:") throw new Error("HTTPS required.");
       stage = "database_client";
       const database = client();
+      if (emailProbe) {
+        stage = "owner_email_probe";
+        return json(await probeOwnerEmail({ db: database, sendEmail: emailSender(env, fetchImpl), now: new Date(clock()) }));
+      }
       stage = "scheduler_throttle";
       if (!checked(await database.rpc("take_rate", { p_bucket: "reminder-worker-minute", p_limit: 1, p_seconds: 55 }))) return json({ alreadyRunning: true }, 202);
       const deadline = clock() + 45e3;

@@ -21,3 +21,9 @@ test('unknown provider fields cannot be echoed into logs',async()=>{
   let error;try{await emailSender(env,async()=>Response.json({name:'private-test-key',message:'private-person@example.com'},{status:400}))('private-person@example.com',event,'delivery-id');}catch(e){error=e;}
   assert.equal(safeEmailFailure(error).code,'unknown');assert.equal(safeEmailFailure({statusCode:'secret',providerCode:'secret',safeReason:'secret'}).statusCode,0);
 });
+test('field validation reports only the field category and discards submitted values',async()=>{
+  for(const [field,reason] of [['from','invalid_sender'],['to','invalid_recipient'],['subject','invalid_subject'],['text','invalid_body']]){
+    let error;try{await emailSender(env,async()=>Response.json({name:'validation_error',message:`Invalid \`${field}\` field. private-person@example.com`},{status:422}))('private-person@example.com',event,'delivery-id');}catch(e){error=e;}
+    assert.equal(safeEmailFailure(error).reason,reason);assert.equal(JSON.stringify(safeEmailFailure(error)).includes('private-person@example.com'),false);
+  }
+});

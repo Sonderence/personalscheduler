@@ -19,6 +19,7 @@ test('cron requires a strong exact secret, rejects browser misuse, and fails clo
   const {request,state}=fixture();
   for(const token of ['',env.SUPABASE_SERVICE_ROLE_KEY,'wrong',ticket()])assert.equal((await request('',{token})).status,401);
   assert.equal(state.reads,0);assert.equal(state.runs,0);
+  assert.equal((await request('/email-check',{method:'POST',token:'wrong'})).status,401);assert.equal(state.reads,0);
   assert.equal((await request('',{origin:'https://evil.test'})).status,403);
   assert.equal((await request('',{method:'GET'})).status,405);
   assert.equal((await request()).status,200);assert.equal(state.runs,1);
