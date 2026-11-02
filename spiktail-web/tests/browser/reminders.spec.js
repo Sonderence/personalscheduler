@@ -1,0 +1,97 @@
+import { test, expect } from '@playwright/test';
+import { DEFAULT_REMINDER_SETTINGS } from '../../shared/reminders.js';
+
+test.use({timezoneId:'America/Chicago'});
+async function fixture(page,tier='pro',initial={}){
+  const c={revision:0,settings:{...DEFAULT_REMINDER_SETTINGS,timeZone:'America/Chicago',...initial},device:false,inbox:[],calls:[],data:{events:[],tasks:[],history:[],theme:'Spiketail',importDismissed:true}};
+  await page.clock.setFixedTime(new Date('2026-11-02T09:00:00-06:00'));
+  await page.route('**/api/**',async route=>{
+    const req=route.request(),path=new URL(req.url()).pathname,body=req.method()==='GET'?null:req.postDataJSON();
+    c.calls.push({path,body,method:req.method()});
+    const json=value=>route.fulfill({contentType:'application/json',body:JSON.stringify(value)});
+    if(path==='/api/account')return json({name:'Alex',username:'alex',role:'admin',tier:'pro',effectiveTier:tier});
+    if(path==='/api/state'){if(body){c.data=body.data;return json({revision:++c.revision});}return json({data:c.data,revision:c.revision});}
+    if(path==='/api/reminders/settings'){if(body){c.settings=body.settings;return json({settings:c.settings});}return json({settings:c.settings,configured:true,pushPublicKey:'B'.repeat(87),deviceEnabled:c.device});}
+    if(path==='/api/reminders/device'){c.device=req.method()!=='DELETE';return json({ok:true});}
+    if(path==='/api/reminders/inbox'){const reminders=c.inbox.splice(0,3);return json({reminders});}
+    if(path==='/api/brief/claim')return json({show:false,day:'2026-11-02'});
+    return json({ok:true});
+  });
+  return c;
+}
+async function settings(page){await page.goto('/settings?section=notifications');await expect(page.getByRole('heading',{name:'Notifications & reminders',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Save reminder preferences'})).toBeEnabled();}
+
+for(const [tier,limit] of [['free',1],['premium',3],['pro',5]])test(`${tier} event reminders use standard timing controls and cap at ${limit}`,async({page},info)=>{
+  const c=await fixture(page,tier);await page.goto('/');await expect(page.getByRole('button',{name:'Create event',exact:true})).toBeVisible();
+  await expect.poll(()=>c.calls.some(r=>r.path==='/api/reminders/settings')).toBe(true);
+  await page.getByRole('button',{name:'Create event',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Add event',exact:true});
+  await dialog.getByLabel('Title',{exact:true}).fill('Design review');
+  const add=dialog.getByRole('button',{name:'+ Add reminder',exact:true});
+  for(let i=1;i<limit;i++)await add.click();await expect(add).toBeDisabled();
+  await dialog.getByLabel('Reminder 1 unit',{exact:true}).selectOption('hours');await dialog.getByLabel('Reminder 1 time before',{exact:true}).fill('2');
+  if(tier==='free')await expect(dialog.locator('option[value="email"]').first()).toHaveJSProperty('disabled',true);
+  else await dialog.getByLabel('Reminder 1 delivery',{exact:true}).selectOption('both');
+  if(tier==='pro')await dialog.evaluate(el=>el.scrollTop=0);
+  if(tier==='pro')await page.screenshot({path:info.outputPath('event-reminders-pro.png'),fullPage:true});
+  await dialog.getByRole('button',{name:'Save',exact:true}).click();
+  await expect.poll(()=>c.data.events.length).toBe(1);expect(c.data.events[0].reminders).toHaveLength(limit);expect(c.data.events[0].reminders[0].minutes).toBe(120);expect(c.data.events[0].reminderTimeZone).toBe('America/Chicago');
+});
+
+test('settings are opt-in, save separately from the calendar, and preserve the existing agenda control',async({page},info)=>{
+  const c=await fixture(page);await settings(page);
+  for(const name of ['In-app reminders','Device notifications','Email reminders'])await expect(page.getByRole('checkbox',{name,exact:true})).not.toBeChecked();
+  await expect(page.getByRole('switch',{name:'Show daily agenda reminder banner'})).toBeChecked();
+  await page.getByRole('checkbox',{name:'In-app reminders',exact:true}).check();await page.getByRole('checkbox',{name:'Email reminders',exact:true}).check();await page.getByRole('checkbox',{name:'Quiet hours',exact:true}).check();
+  await page.getByRole('button',{name:'Save reminder preferences'}).click();await expect(page.getByText('Reminder preferences saved.',{exact:true})).toBeVisible();
+  expect(c.settings.inApp).toBe(true);expect(c.settings.email).toBe(true);expect(c.settings.quietEnabled).toBe(true);expect(c.data.preferences).toBeUndefined();
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await page.screenshot({path:info.outputPath('notification-settings.png'),fullPage:true});
+  await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.screenshot({path:info.outputPath('notification-settings-mobile.png'),fullPage:true});
+});
+
+test('Free email controls are disabled while basic channels and privacy remain available',async({page})=>{
+  await fixture(page,'free');await settings(page);
+  await expect(page.getByRole('checkbox',{name:'Email reminders · Premium and Pro',exact:true})).toBeDisabled();
+  await expect(page.getByRole('checkbox',{name:'In-app reminders',exact:true})).toBeEnabled();
+  await expect(page.getByRole('checkbox',{name:'Hide event details in device notifications',exact:true})).toBeEnabled();
+});
+
+test('device permission is requested only by Enable, and disconnect affects this device',async({page})=>{
+  const c=await fixture(page);
+  await page.addInitScript(()=>{
+    window.notificationRequests=0;
+    Notification.requestPermission=async()=>{window.notificationRequests++;return 'granted';};
+    const subscription={toJSON:()=>({endpoint:'https://fcm.googleapis.com/test',keys:{p256dh:'A'.repeat(87),auth:'A'.repeat(22)}}),unsubscribe:async()=>true};
+    const registration={pushManager:{getSubscription:async()=>null,subscribe:async()=>subscription}};
+    navigator.serviceWorker.register=async()=>registration;
+    navigator.serviceWorker.getRegistration=async()=>({...registration,pushManager:{getSubscription:async()=>subscription}});
+    Object.defineProperty(navigator.serviceWorker,'ready',{get:()=>Promise.resolve(registration)});
+  });
+  await settings(page);expect(await page.evaluate(()=>window.notificationRequests)).toBe(0);
+  await page.getByRole('button',{name:'Enable on this device',exact:true}).click();await expect(page.getByText('Notifications enabled on this device.',{exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>window.notificationRequests)).toBe(1);expect(c.device).toBe(true);expect(c.settings.device).toBe(true);
+  await page.getByRole('button',{name:'Send test notification',exact:true}).click();await expect(page.getByText('Test notification sent. Check your system notifications.',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Disconnect this device',exact:true}).click();await expect(page.getByText('This device is disconnected. Your other devices are unchanged.',{exact:true})).toBeVisible();expect(c.device).toBe(false);
+});
+
+test('quiet reminder cards open the event’s Day view and dismiss without editing it',async({page},info)=>{
+  const c=await fixture(page,'pro',{inApp:true});
+  c.data.events=[{id:'event',type:'event',title:'Tomorrow’s review',date:'2026-11-03',start:'10:00',end:'11:00',global:false,repeat:'none',description:'',color:'Green'}];
+  c.inbox=[{id:'a'.repeat(64),eventId:'event',title:'Tomorrow’s review',date:'2026-11-03',start:'10:00',timeZone:'America/Chicago'}];
+  await page.goto('/');const card=page.getByRole('region',{name:'Event reminders'});await expect(card).toContainText('Tomorrow’s review');
+  await page.screenshot({path:info.outputPath('quiet-event-reminder.png'),fullPage:true});
+  await card.getByRole('button',{name:'Open event'}).click();await expect(page.locator('.timeline')).toBeVisible();await expect(page.locator('.daily-agenda')).toContainText('Tuesday, November 3');
+  await expect(card.locator('article')).toHaveCount(0);expect(c.data.events[0].title).toBe('Tomorrow’s review');
+});
+
+test('logout clears displayed device alerts and unsubscribes this browser without exposing account data',async({page})=>{
+  await fixture(page);
+  await page.addInitScript(()=>{
+    window.clearedReminders=0;window.unsubscribedReminders=0;
+    navigator.serviceWorker.getRegistration=async()=>({active:{postMessage:message=>{if(message.type==='CLEAR_REMINDERS')window.clearedReminders++;}},pushManager:{getSubscription:async()=>({unsubscribe:async()=>{window.unsubscribedReminders++;}})}});
+  });
+  await page.goto('/');await page.getByRole('button',{name:'Alex ▾',exact:true}).click();await page.getByRole('button',{name:'Log out',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Log in',exact:true})).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>window.clearedReminders)).toBe(1);await expect.poll(()=>page.evaluate(()=>window.unsubscribedReminders)).toBe(1);
+});

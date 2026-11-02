@@ -1,3 +1,4 @@
+import { ReminderProvider } from './Reminders';
 import { TagsPage } from './Tags';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import App from './App';
@@ -31,7 +32,10 @@ export default function Shell() {
 }
 function CalendarAccount({account,onAccount,onLogout}) {
   const [data,setData]=useState(null);
-  const [settingsSection,setSettingsSection]=useState('account');
+  const [reminderTarget,setReminderTarget]=useState(()=>{const date=new URLSearchParams(window.location.search).get('reminderDate');return /^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(Date.parse(date))&&new Date(date).toISOString().slice(0,10)===date?{date}:null;});
+  function openReminder(reminder){setReminderTarget({...reminder});window.history.pushState({},'','/');setSettings(false);setTagsPage(false);}
+
+  const [settingsSection,setSettingsSection]=useState(()=>new URLSearchParams(window.location.search).get('section')==='notifications'?'notifications':'account');
   const [tagsPage,setTagsPage]=useState(()=>window.location.pathname.replace(/\/$/,'')==='/tags');
   const [settings,setSettings]=useState(()=>window.location.pathname.replace(/\/$/,'')==='/settings');
   useEffect(()=>{const pop=()=>{setSettings(window.location.pathname.replace(/\/$/,'')==='/settings');setTagsPage(window.location.pathname.replace(/\/$/,'')==='/tags');};window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop);},[]);
@@ -103,13 +107,13 @@ function CalendarAccount({account,onAccount,onLogout}) {
   async function resolve(keepLocal){try{const row=await api('/state');const s=state.current;s.revision=row.revision;s.saved=JSON.stringify(row.data);setSavedData(s.saved);s.conflict=false;setConflict(false);if(!keepLocal){s.data=row.data;setData(row.data);setStatus('Synced');}setRetry(n=>n+1);}catch(e){setStatus(e.message);}}
   if(!data)return <main className="auth-shell"><p role="status">{status}</p><button onClick={()=>window.location.reload()}>Retry</button></main>;
   const profile=<Profile account={account} onLogout={onLogout} onName={name=>onAccount({...account,name})} theme={effectiveTheme} onTheme={theme=>change(old=>({...old,theme}))} history={data.history} data={data} onData={change} onTags={()=>navigateTags(true)} onSettings={()=>{setSettingsSection('account');navigateSettings(true);}} hasUnsaved={JSON.stringify(data)!==savedData}/>;
-  return <>
+  return <ReminderProvider onOpen={openReminder}>
     <div className="sync-bar" role="status">{status}{status!=='Synced' && <><button onClick={download}>Download unsaved copy</button><button onClick={()=>setRetry(n=>n+1)}>Retry save</button></>}</div>
     {account.role==='admin' && <div className="tier-preview-bar"><span><strong>Admin</strong> · {account.previewTier?`Previewing ${account.effectiveTier}`:'Pro owner experience'}</span><a href="/admin">Admin controls · Return to Pro</a></div>}
     {conflict && <section className="sync-bar panel" role="alert"><p>Another device saved changes. Download your unsaved copy before choosing which version to keep.</p><button onClick={()=>resolve(false)}>Use cloud version</button><button onClick={()=>resolve(true)}>Replace cloud with this version</button></section>}
     {hasLegacy && !data.importDismissed && <section className="sync-bar panel"><p>This browser has an older local calendar. Import it into @{account.username}? Existing account items with the same ID take priority.</p><button onClick={()=>{try{const imported=normalizeLegacy(JSON.parse(localStorage.getItem('spiketail')));change(old=>mergeImport(old,imported));setHasLegacy(false);setImportMessage('Browser data added. It will sync with your next save. The original browser copy is retained.');}catch(e){setImportMessage(e.message);}}}>Import browser data</button><button onClick={()=>setHasLegacy(false)}>Not now</button><button onClick={()=>setConfirmSkipImport(true)}>Don’t Import</button></section>}
     {confirmSkipImport && <div className="backdrop"><section className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="skip-import-title" aria-describedby="skip-import-description"><div className="heading"><h2 id="skip-import-title">Stop asking to import?</h2><button aria-label="Close" onClick={()=>setConfirmSkipImport(false)}>×</button></div><p id="skip-import-description">If you choose Yes, this account will no longer be asked to import browser data, including on other devices. Nothing will be imported or deleted. Your existing browser data will remain on this browser.</p><div className="row actions"><button onClick={()=>setConfirmSkipImport(false)}>No, keep asking</button><button className="primary" onClick={()=>{change(old=>({...old,importDismissed:true}));setConfirmSkipImport(false);setImportMessage('Import prompts turned off for this account. Your browser data has not been changed.');}}>Yes, don’t ask again</button></div></section></div>}
     {importMessage && <p className="sync-bar" role="status">{importMessage}</p>}
-    {tagsPage?<TagsPage data={data} onData={change} tier={account.effectiveTier} onBack={()=>navigateTags(false)} onManage={()=>{setSettingsSection('tags');navigateSettings(true);}}/>:settings?<Settings initialSection={settingsSection} account={account} onLogout={onLogout} onName={name=>onAccount({...account,name})} data={data} onData={change} theme={effectiveTheme} onTheme={theme=>change(old=>({...old,theme}))} onBack={()=>navigateSettings(false)}/>:<App data={{...data,theme:effectiveTheme}} setData={change} profile={profile} tier={account.effectiveTier} onReminderSettings={()=>{setSettingsSection('notifications');navigateSettings(true);}}/>}
-  </>;
+    {tagsPage?<TagsPage data={data} onData={change} tier={account.effectiveTier} onBack={()=>navigateTags(false)} onManage={()=>{setSettingsSection('tags');navigateSettings(true);}}/>:settings?<Settings initialSection={settingsSection} account={account} onLogout={onLogout} onName={name=>onAccount({...account,name})} data={data} onData={change} theme={effectiveTheme} onTheme={theme=>change(old=>({...old,theme}))} onBack={()=>navigateSettings(false)}/>:<App data={{...data,theme:effectiveTheme}} setData={change} profile={profile} tier={account.effectiveTier} reminderTarget={reminderTarget} onReminderSettings={()=>{setSettingsSection('notifications');navigateSettings(true);}}/>}
+  </ReminderProvider>;
 }

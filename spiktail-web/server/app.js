@@ -1,3 +1,5 @@
+import { installReminderRoutes } from './reminders.js';
+import { validateReminderTier } from '../shared/reminders.js';
 import { validateTagTier, tagClock } from '../shared/tags.js';
 import express from 'express';
 import helmet from 'helmet';
@@ -9,7 +11,7 @@ import { briefClock } from '../shared/agenda.js';
 import { TIERS, themeAllowed, premiumTier } from '../shared/tiers.js';
 
 export const hash = value => createHash('sha256').update(value).digest('hex');
-export function createApp({ db, authClient, origin, production = false, rateSecret, sendUsername, trustProxy = false, now = ()=>new Date() }) {
+export function createApp({ db, authClient, origin, production = false, rateSecret, sendUsername, pushPublicKey, sendTestPush, remindersEnabled = false, trustProxy = false, now = ()=>new Date() }) {
   const app = express();
   const cookie = production ? '__Host-spiketail' : 'spiketail';
   const cookieOptions = { httpOnly: true, secure: production, sameSite: 'strict', path: '/' };
@@ -231,6 +233,7 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
     checked(await db.auth.admin.updateUserById(req.account,{password:req.body.password}));
     res.clearCookie(cookie,cookieOptions).json({message:'Password changed. Log in again on each device.'});
   });
+  installReminderRoutes(app,{db,session,rate,now,pushPublicKey,sendTestPush,enabled:remindersEnabled});
   app.get('/api/state',session,async(req,res) => {
     let row=checked(await db.from('account_state').select('data,revision').eq('user_id',req.account).single());
     const data=repairThemeNames(row.data);
@@ -248,6 +251,7 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
     const current=checked(await db.from('account_state').select('data,revision').eq('user_id',req.account).single());
     validateTierPreferences(data,current.data,req.access.effectiveTier,requireValue);
     validateTagTier(data,current.data,req.access.effectiveTier,requireValue);
+    validateReminderTier(data,current.data,req.access.effectiveTier,requireValue);
     const ownsCustom=req.access.effectiveTier==='pro' && data.customThemes?.some(t=>t.id===data.theme);
     if(!ownsCustom && !themeAllowed(data.theme,req.access.effectiveTier)){
       // A Free preview can retain its owner's saved Fantasy preference without

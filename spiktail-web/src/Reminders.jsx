@@ -1,0 +1,61 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from './api';
+import { ReminderContext, useReminders } from './reminder-context';
+import { DEFAULT_REMINDER_SETTINGS, reminderLimit, paidReminders } from '../shared/reminders';
+import './reminders.css';
+
+export function ReminderProvider({children,onOpen}){
+  const [settings,setSettings]=useState(null),[config,setConfig]=useState(null),[error,setError]=useState(''),[toasts,setToasts]=useState([]);
+  const seen=useRef(new Set());
+  const refresh=useCallback(async()=>{try{const result=await api('/reminders/settings');if(Object.hasOwn(result,'settings')){setSettings(result.hasSavedSettings===false?{...result.settings,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone}:result.settings);setConfig(result);setError('');}}catch(e){setError(e.message);}},[]);
+  useEffect(()=>{const initial=setTimeout(refresh,0);const timer=setInterval(()=>{if(document.visibilityState==='visible')refresh();},30000);window.addEventListener('focus',refresh);return()=>{clearTimeout(initial);clearInterval(timer);window.removeEventListener('focus',refresh);};},[refresh]);
+  useEffect(()=>{
+    if(!settings?.inApp)return;
+    let alive=true;
+    async function poll(){if(document.visibilityState!=='visible')return;try{const result=await api('/reminders/inbox');if(!alive)return;const fresh=(result.reminders||[]).filter(r=>!seen.current.has(r.id));for(const r of fresh)seen.current.add(r.id);if(fresh.length)setToasts(old=>[...old,...fresh].slice(-3));}catch{/* Sync status handles session expiry. Retry on the next visible poll. */}}
+    poll();const timer=setInterval(poll,30000);window.addEventListener('focus',poll);return()=>{alive=false;clearInterval(timer);window.removeEventListener('focus',poll);};
+  },[settings?.inApp]);
+  const value={settings,config,error,refresh,save:async next=>{const result=await api('/reminders/settings',{settings:next},'PUT');setSettings(result.settings);}};
+  async function dismiss(id){setToasts(old=>old.filter(r=>r.id!==id));try{await api('/reminders/dismiss',{id});}catch{/* Local dismissal remains effective; claims prevent repeated delivery. */}}
+  return <ReminderContext.Provider value={value}>{children}<section className="reminder-toasts" aria-label="Event reminders" aria-live="polite" aria-relevant="additions">{toasts.map(r=><article className="reminder-toast" key={r.id}><div className="heading"><strong>Event reminder</strong><button aria-label={`Dismiss reminder for ${r.title}`} onClick={()=>dismiss(r.id)}>×</button></div><p>{r.title}</p><p className="muted">{r.date} · {r.start} ({r.timeZone})</p><button className="text-link" onClick={()=>{onOpen(r);dismiss(r.id);}}>Open event</button></article>)}</section></ReminderContext.Provider>;
+}
+
+function ReminderTiming({index,minutes,onChange}){
+  const [unit,setUnit]=useState('minutes');
+  const factors={minutes:1,hours:60,days:1440,weeks:10080};
+  const effective=minutes%factors[unit]===0?unit:'minutes',factor=factors[effective];
+  return <div className="reminder-timing"><label>Time before<input aria-label={`Reminder ${index+1} time before`} type="number" min="0" max={Math.floor(40320/factor)} step="1" required value={minutes/factor} onChange={e=>onChange(Number(e.target.value)*factor)}/></label><label>Unit<select aria-label={`Reminder ${index+1} unit`} value={effective} onChange={e=>{const next=e.target.value;setUnit(next);onChange(Math.min(40320,minutes/factor*factors[next]));}}>{Object.keys(factors).map(name=><option key={name} value={name}>{name}</option>)}</select></label></div>;
+}
+
+export function ReminderRows({value,onChange,tier,disabled=false}){
+  const limit=reminderLimit(tier),paid=paidReminders(tier);
+  function change(index,patch){onChange(value.map((r,i)=>i===index?{...r,...patch}:r));}
+  return <fieldset className="reminder-editor" disabled={disabled}><legend>Event reminders</legend><p className="muted">{limit===1?'One reminder':`Up to ${limit} reminders`} per event. Notification uses your enabled device and in-app channels. Both also sends email. Email requires Premium or Pro.</p>{value.map((r,i)=><div className="reminder-row" key={i}><label>Delivery<select aria-label={`Reminder ${i+1} delivery`} value={r.delivery} onChange={e=>change(i,{delivery:e.target.value})}><option value="notification">Notification</option><option value="email" disabled={!paid}>Email</option><option value="both" disabled={!paid}>Both</option></select></label><ReminderTiming index={i} minutes={r.minutes} onChange={minutes=>change(i,{minutes})}/><button type="button" aria-label={`Remove reminder ${i+1}`} onClick={()=>onChange(value.filter((_,n)=>n!==i))}>×</button></div>)}<button type="button" className="text-link" disabled={value.length>=limit} title={value.length>=limit?'Your plan’s reminder limit has been reached.':undefined} onClick={()=>{const minutes=[10,30,60,1440,10080].find(n=>!value.some(r=>r.minutes===n));onChange([...value,{minutes,delivery:'notification'}]);}}>+ Add reminder</button><p className="muted">Custom times: 0–40,320 minutes (four weeks). Each time must be different. Turning a channel off in settings prevents delivery on that channel.</p></fieldset>;
+}
+
+export function EventReminders({dialog,onChange,tier,temporary}){
+  const context=useReminders();
+  if(temporary)return <p className="muted">Reminders require a signed-in account and aren’t sent from this preview.</p>;
+  return <><ReminderRows disabled={!context?.settings} tier={tier} value={dialog.reminders||[]} onChange={list=>onChange({reminders:list,reminderTimeZone:dialog.reminderTimeZone||Intl.DateTimeFormat().resolvedOptions().timeZone})}/>{dialog.reminders?.length>0&&<p className="muted">Reminder time zone: {dialog.reminderTimeZone||Intl.DateTimeFormat().resolvedOptions().timeZone}. Reminder times stay anchored to this event’s time zone when you travel.</p>}{!context?.settings&&<p className="muted">Enable reminder delivery in Account settings → Notifications &amp; reminders.</p>}</>;
+}
+
+export function EventNotificationSettings({tier}){
+  const context=useReminders();
+  const [draft,setDraft]=useState(null),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
+  const settings=draft||context?.settings||DEFAULT_REMINDER_SETTINGS;
+  const permission=typeof Notification==='undefined'?'unsupported':Notification.permission;
+  const supported=typeof window!=='undefined'&&window.isSecureContext&&'serviceWorker' in navigator&&'PushManager' in window&&permission!=='unsupported';
+  function update(patch){setDraft({...settings,...patch});setMessage('');}
+  async function perform(action){setBusy(true);setMessage('');try{await action();}catch(e){setMessage(e.message);}finally{setBusy(false);}}
+  async function enable(){
+    // Called directly by a click: never prompt for permission on page load.
+    const allowed=await Notification.requestPermission();if(allowed!=='granted')throw new Error('Notifications are blocked. You can allow them in this browser’s site settings.');
+    const registration=await navigator.serviceWorker.register('/reminder-sw.js',{scope:'/'});await navigator.serviceWorker.ready;
+    const bytes=Uint8Array.from(atob(context.config.pushPublicKey.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+    const subscription=await registration.pushManager.getSubscription()||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});
+    await api('/reminders/device',{subscription:subscription.toJSON()});
+    const next={...settings,device:true,timeZone:settings.timeZone==='UTC'?Intl.DateTimeFormat().resolvedOptions().timeZone:settings.timeZone};
+    await context.save(next);setDraft(null);await context.refresh();setMessage('Notifications enabled on this device.');
+  }
+  return <section className="panel"><h3>Event reminders</h3><p className="muted">Reminders are opt-in. Defaults apply only to new events; existing events keep their saved reminders. Event changes sync across devices.</p>{context?.error&&<p role="alert">{context.error}</p>}{context?.config?.configured===false&&<p role="status">Event reminders haven’t been enabled by the project owner yet.</p>}<form onSubmit={e=>{e.preventDefault();perform(async()=>{await context.save(settings);setDraft(null);setMessage('Reminder preferences saved.');});}}><fieldset disabled={busy||!context?.settings}><legend>Delivery channels</legend><label className="settings-toggle"><input type="checkbox" checked={settings.inApp} onChange={e=>update({inApp:e.target.checked})}/>In-app reminders</label><label className="settings-toggle"><input type="checkbox" checked={settings.device} onChange={e=>update({device:e.target.checked})}/>Device notifications</label><label className="settings-toggle"><input type="checkbox" checked={settings.email} disabled={!paidReminders(tier)} onChange={e=>update({email:e.target.checked})}/>Email reminders{!paidReminders(tier)?' · Premium and Pro':''}</label><p className="muted">In-app reminders appear quietly in a corner while Spiketail is open. Device permission is separate for each browser. Email goes to your verified account address.</p><label className="settings-toggle"><input type="checkbox" checked={settings.hideDetails} onChange={e=>update({hideDetails:e.target.checked})}/>Hide event details in device notifications</label><label>Reminder preferences time zone<input required maxLength={100} value={settings.timeZone} onChange={e=>update({timeZone:e.target.value})}/></label><p className="muted">Used for quiet hours. New events use your device’s time zone; their reminders keep that zone.</p><label className="settings-toggle"><input type="checkbox" checked={settings.quietEnabled} onChange={e=>update({quietEnabled:e.target.checked})}/>Quiet hours</label>{settings.quietEnabled&&<><div className="row"><label>Quiet hours start<input type="time" required value={settings.quietStart} onChange={e=>update({quietStart:e.target.value})}/></label><label>Quiet hours end<input type="time" required value={settings.quietEnd} onChange={e=>update({quietEnd:e.target.value})}/></label></div><p className="muted">Reminders scheduled during quiet hours are skipped on all channels, not postponed. The operating system’s Focus settings can also silence device notifications.</p></>}</fieldset>{settings.defaults.length>reminderLimit(tier)&&<p className="muted">Your saved defaults are preserved from a higher tier. New events use this plan’s reminder limit. Reduce the defaults to this plan’s limit before changing them.</p>}<ReminderRows tier={tier} value={settings.defaults} onChange={defaults=>update({defaults})} disabled={busy||!context?.settings}/><button className="primary" disabled={busy||!context?.settings}>Save reminder preferences</button></form><h3>This device</h3><p className="muted">Permission: {permission}. {context?.config?.deviceEnabled?'Registered for this sign-in.':'Not registered for this sign-in.'}</p><p className="muted">On iPhone or iPad, first add Spiketail to your Home Screen, then enable notifications there. Delivery depends on browser support, connectivity, and system settings. Signing out disconnects this device.</p><div className="settings-buttons"><button disabled={busy||!supported||!context?.config?.pushPublicKey} onClick={()=>perform(enable)}>Enable on this device</button><button disabled={busy||!context?.config?.deviceEnabled} onClick={()=>perform(async()=>{await api('/reminders/test',{});setMessage('Test notification sent. Check your system notifications.');})}>Send test notification</button><button disabled={busy||!context?.config?.deviceEnabled} onClick={()=>perform(async()=>{await api('/reminders/device',{},'DELETE');const registration=await navigator.serviceWorker.getRegistration('/');const subscription=await registration?.pushManager.getSubscription();await subscription?.unsubscribe();await context.refresh();setMessage('This device is disconnected. Your other devices are unchanged.');})}>Disconnect this device</button></div>{!supported&&<p className="muted">Device notifications aren’t supported in this browser context. In-app and eligible email reminders remain available.</p>}{!context?.config?.pushPublicKey&&<p className="muted">Device notifications require server configuration before they can be enabled.</p>}{message&&<p role="status">{message}</p>}</section>;
+}

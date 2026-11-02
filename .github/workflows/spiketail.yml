@@ -20,7 +20,12 @@ jobs:
           cache-dependency-path: spiktail-web/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm run reminders:bundle -- --check
       - run: npm test
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno test --allow-env=ECE_KEYLOG,DEBUG,FORCE_COLOR,NO_COLOR --config supabase/functions/spiketail-reminders/deno.json supabase/functions/spiketail-reminders/runtime_test.ts
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser

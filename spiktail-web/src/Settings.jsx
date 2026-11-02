@@ -1,4 +1,5 @@
 import { TagManager } from './Tags';
+import { EventNotificationSettings } from './Reminders';
 import { useState } from 'react';
 import { AccountActions } from './Account';
 import { SpiketailLogo } from './SpiketailLogo';
@@ -39,5 +40,5 @@ export function ThemeSettings({account,data,onData,theme,onTheme,temporary=false
 
 function NotificationSettings({account,data,onData}){
   const paid=premiumTier(account.effectiveTier);
-  return <section className="panel"><p className="tier-eyebrow">YOUR PREFERENCES</p><h2>Notifications &amp; reminders</h2><h3>Daily agenda</h3>{paid?<><label className="settings-toggle"><input type="checkbox" role="switch" checked={data.preferences?.agenda?.bannerEnabled!==false} onChange={e=>{const bannerEnabled=e.target.checked;onData(old=>({...old,preferences:{...old.preferences,agenda:{...old.preferences?.agenda,bannerEnabled}}}));}}/>Show daily agenda reminder banner</label><p className="muted">On your first eligible calendar visit between 4 AM and 6 PM local time, a quiet banner offers to open today’s Day view. It appears once per account per day, across devices.</p><p className="muted">Turning this off hides only the reminder banner. Your daily agenda remains available in Day view, where you can expand or collapse it.</p></>:<p className="muted">The daily agenda and its reminder banner are included with Premium and Pro.</p>}</section>;
+  return <><section className="panel"><p className="tier-eyebrow">YOUR PREFERENCES</p><h2>Notifications &amp; reminders</h2><h3>Daily agenda</h3>{paid?<><label className="settings-toggle"><input type="checkbox" role="switch" checked={data.preferences?.agenda?.bannerEnabled!==false} onChange={e=>{const bannerEnabled=e.target.checked;onData(old=>({...old,preferences:{...old.preferences,agenda:{...old.preferences?.agenda,bannerEnabled}}}));}}/>Show daily agenda reminder banner</label><p className="muted">On your first eligible calendar visit between 4 AM and 6 PM local time, a quiet banner offers to open today’s Day view. It appears once per account per day, across devices.</p><p className="muted">Turning this off hides only the reminder banner. Your daily agenda remains available in Day view, where you can expand or collapse it.</p></>:<p className="muted">The daily agenda and its reminder banner are included with Premium and Pro.</p>}</section><EventNotificationSettings tier={account.effectiveTier}/></>;
 }

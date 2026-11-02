@@ -11,7 +11,10 @@
     "server": "node server/index.js",
     "start": "node server/index.js",
     "test": "node --test tests/*.test.js",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "reminders:run": "node server/run-reminders.js",
+    "reminders:keys": "web-push generate-vapid-keys",
+    "reminders:bundle": "node scripts/build-reminder-function.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.58.0",
@@ -20,7 +23,8 @@
     "express": "^5.1.0",
     "helmet": "^8.1.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.11",
@@ -29,6 +33,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "esbuild": "^0.28.2",
     "eslint": "^10.13.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.7",

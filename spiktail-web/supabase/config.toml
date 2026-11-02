@@ -1,0 +1,6 @@
+project_id = "spiketail"
+
+[functions.spiketail-reminders]
+# Both routes authenticate in code: cron secret or signed, expiring device ticket.
+# Never deploy this without the handler's custom authentication checks.
+verify_jwt = false

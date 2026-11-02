@@ -1,3 +1,6 @@
+import { EventReminders } from './Reminders';
+import { useReminders } from './reminder-context';
+import { reminderLimit } from '../shared/reminders';
 import { TimeField } from './TimeField';
 import { shiftEventTime } from '../shared/time';
 import { TagPill } from './Tags';
@@ -261,8 +264,9 @@ html, body, #root {
 }
 `;
 
-export default function App({ data, setData, profile, tier='free', onReminderSettings, temporary=false }) {
+export default function App({ data, setData, profile, tier='free', onReminderSettings, temporary=false, reminderTarget }) {
   const colorOptions=eventOptions(data,tier);
+  const reminderContext=useReminders();
   const paid=premiumTier(tier);
 
   const [date, setDate] = useState(() => {
@@ -278,6 +282,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
   const [seriesAction,setSeriesAction]=useState(null);
   const timeline=useRef(null);
 
+  useEffect(()=>{if(!reminderTarget)return;const timer=setTimeout(()=>{setDate(reminderTarget.date);setView('day');setMonthOffset(0);},0);return()=>clearTimeout(timer);},[reminderTarget]);
   useEffect(()=>{if(view==='day' && timeline.current)timeline.current.scrollTop=7*60;},[view,date]);
 
 
@@ -331,6 +336,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
       description: "",
       color: defaultColor(data),
       repeat: "none",
+      ...(type==='event'&&!extra.id&&!temporary?{reminders:(reminderContext?.settings?.defaults||[]).slice(0,reminderLimit(tier)).map(r=>paid?r:{...r,delivery:'notification'}),reminderTimeZone:Intl.DateTimeFormat().resolvedOptions().timeZone}:{}),
       tagId: null,
       global: false,
       ...extra,
@@ -722,6 +728,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
                 </div>
                 <p className="muted">Type a time, such as 4:30 PM or 16:30, or choose one with the arrow.</p>
                 <label className="inline-check overnight-toggle"><input type="checkbox" checked={Boolean(dialog.endNextDay)} onChange={e=>change('endNextDay',e.target.checked)}/>Ends next day</label>
+                <EventReminders dialog={dialog} tier={tier} temporary={temporary} onChange={patch=>setDialog(old=>({...old,...patch}))}/>
                 <RecurrenceSettings date={dialog.date} value={dialog.recurrence} onChange={value=>change('recurrence',value)}/>
                 <label>
                   Description

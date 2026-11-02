@@ -1,3 +1,4 @@
+import { validateEventReminders } from './reminders.js';
 import { validateTags } from './tags.js';
 import { EVENT_COLORS, LEGACY_EVENT_COLORS } from './calendar.js';
 import { occurrenceDates, occurrenceExists, firstOccurrence } from './recurrence.js';
@@ -36,6 +37,7 @@ export function signup(body) {
 const dateValid = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0,10) === v;
 const timeValid = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 function validateEventDetails(item){
+  validateEventReminders(item,requireValue);
   requireValue(item && text(item.title,1,200) && text(item.description,0,10000) && dateValid(item.date),'Invalid event details.');
   requireValue((item.endNextDay===undefined || typeof item.endNextDay==='boolean') && timeValid(item.start) && timeValid(item.end) && (item.endNextDay ? item.end<=item.start : item.end>item.start) && Object.hasOwn({...EVENT_COLORS,...LEGACY_EVENT_COLORS},item.color),'Invalid event time or color.');
 }
@@ -66,7 +68,7 @@ function validateRecurrence(item){
       requireValue(r && dateValid(date) && (countDates?countDates.has(date):occurrenceExists(item,date)),'Occurrence change is outside this series.');
       if(override!==null){
         validateEventDetails(override);
-        requireValue(Object.keys(override).every(k=>['date','title','start','end','endNextDay','description','color'].includes(k)),'Invalid occurrence change fields.');
+        requireValue(Object.keys(override).every(k=>['date','title','start','end','endNextDay','description','color','reminders','reminderTimeZone'].includes(k)),'Invalid occurrence change fields.');
       }
     }
   }
