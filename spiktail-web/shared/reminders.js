@@ -60,7 +60,7 @@ export function dueReminders(data,settings,tier,now=new Date()){
       const eventZone=e.reminderTimeZone||zone,start=wallInstant(e.date,e.start,eventZone);if(start===null)continue;
       const rows=(e.reminders||[]).slice(0,reminderLimit(tier));
       for(const r of rows){const due=start-r.minutes*60000;if(due>current||due<current-300000||current>=start+60000||quietAt(due,s))continue;
-        const base={eventId:series.id,occurrence:e.occurrenceDate||e.date,date:e.date,start:e.start,timeZone:eventZone,title:e.title,minutes:r.minutes,due:new Date(due).toISOString()};
+        const base={eventId:series.id,occurrence:e.occurrenceDate||e.date,date:e.date,start:e.start,end:e.end,endNextDay:Boolean(e.endNextDay),timeZone:eventZone,title:e.title,minutes:r.minutes,due:new Date(due).toISOString()};
         if(r.delivery!=='email'){if(s.inApp)result.push({...base,channel:'inApp'});if(s.device)result.push({...base,channel:'device'});}
         if(r.delivery!=='notification'&&s.email&&paidReminders(tier))result.push({...base,channel:'email'});
       }

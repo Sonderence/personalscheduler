@@ -1,3 +1,4 @@
+import { renderReminderEmail } from './reminder-email-template.js';
 const EMAIL_CODES=new Set(['validation_error','authentication_error','authorization_error','missing_api_key','invalid_api_key','suspended_api_key','restricted_api_key','invalid_from_address','invalid_idempotency_key','invalid_idempotent_request','concurrent_idempotent_requests','missing_required_field','invalid_parameter','unprocessable_entity','rate_limit_exceeded','daily_quota_exceeded','monthly_quota_exceeded','application_error','internal_server_error','api_error','security_error']);
 const EMAIL_REASONS=new Set(['sender_domain_not_verified','invalid_api_key','testing_recipient_restriction','key_restriction','invalid_sender','invalid_recipient','invalid_subject','invalid_body','unknown']);
 export function safeEmailFailure(error){
@@ -23,7 +24,8 @@ async function emailError(response){
 export function emailSender(env,fetchImpl=fetch){
   const origin=new URL(env.APP_ORIGIN).origin;
   return async(address,event,id)=>{
-    const response=await fetchImpl('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${env.RESEND_API_KEY}`,'Content-Type':'application/json','Idempotency-Key':`reminder/${id}`},body:JSON.stringify({from:env.MAIL_FROM,to:address,subject:'Your Spiketail event reminder',text:`${event.title}\n${event.date} at ${event.start} (${event.timeZone})\n\nOpen Spiketail: ${origin}/?reminderDate=${event.date}\n\nManage or turn off email reminders: ${origin}/settings?section=notifications`}),signal:AbortSignal.timeout(10000)});
+    const content=renderReminderEmail(event,origin);
+    const response=await fetchImpl('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${env.RESEND_API_KEY}`,'Content-Type':'application/json','Idempotency-Key':`reminder/${id}`},body:JSON.stringify({from:env.MAIL_FROM,to:address,subject:'Your Spiketail event reminder',...content}),signal:AbortSignal.timeout(10000)});
     if(!response.ok)throw await emailError(response);
   };
 }
