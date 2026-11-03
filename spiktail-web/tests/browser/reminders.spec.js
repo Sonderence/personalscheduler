@@ -22,14 +22,14 @@ async function fixture(page,tier='pro',initial={}){
 async function settings(page){await page.goto('/settings?section=notifications');await expect(page.getByRole('heading',{name:'Notifications & reminders',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Save reminder preferences'})).toBeEnabled();}
 
 for(const [tier,limit] of [['free',1],['premium',3],['pro',5]])test(`${tier} event reminders use standard timing controls and cap at ${limit}`,async({page},info)=>{
-  const c=await fixture(page,tier);await page.goto('/');await expect(page.getByRole('button',{name:'Create event',exact:true})).toBeVisible();
+  const c=await fixture(page,tier,{inApp:true,email:true});await page.goto('/');await expect(page.getByRole('button',{name:'Create event',exact:true})).toBeVisible();
   await expect.poll(()=>c.calls.some(r=>r.path==='/api/reminders/settings')).toBe(true);
   await page.getByRole('button',{name:'Create event',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Add event',exact:true});
   await dialog.getByLabel('Title',{exact:true}).fill('Design review');
   const add=dialog.getByRole('button',{name:'+ Add reminder',exact:true});
   for(let i=1;i<limit;i++)await add.click();await expect(add).toBeDisabled();
   await dialog.getByLabel('Reminder 1 unit',{exact:true}).selectOption('hours');await dialog.getByLabel('Reminder 1 time before',{exact:true}).fill('2');
-  if(tier==='free')await expect(dialog.locator('option[value="email"]').first()).toHaveJSProperty('disabled',true);
+  if(tier==='free')await expect(dialog.locator('option[value="email"]')).toHaveCount(0);
   else await dialog.getByLabel('Reminder 1 delivery',{exact:true}).selectOption('both');
   if(tier==='pro')await dialog.evaluate(el=>el.scrollTop=0);
   if(tier==='pro')await page.screenshot({path:info.outputPath('event-reminders-pro.png'),fullPage:true});
@@ -117,8 +117,34 @@ test('new accounts start with all notifications off and never request browser pe
   expect(c.settings.inApp).toBe(false);expect(c.settings.email).toBe(false);expect(c.settings.device).toBe(false);
 });
 
+for(const paused of [{enabled:false,inApp:true,email:true},{enabled:true,inApp:false,device:false,email:false}])test(`disabled reminder controls stay hidden without erasing saved schedules (${JSON.stringify(paused)})`,async({page})=>{
+  const c=await fixture(page,'pro',paused);
+  const reminders=[{minutes:10,delivery:'both'}],taskReminder={time:'09:00',timeZone:'America/Chicago',delivery:'both'};
+  c.data.events=[{id:'event',title:'Hidden event',date:'2026-11-02',start:'10:00',end:'11:00',description:'',color:'Green',global:false,repeat:'none',reminders,reminderTimeZone:'America/Chicago'}];
+  c.data.tasks=[{id:'task',title:'Hidden task',date:'2026-11-02',description:'',global:false,repeat:'none',taskReminder}];
+  await page.goto('/');await expect.poll(()=>c.calls.some(r=>r.path==='/api/reminders/settings')).toBe(true);
+  await page.getByRole('button',{name:'Create event',exact:true}).click();
+  await expect(page.getByRole('group',{name:'Event reminders',exact:true})).toHaveCount(0);await expect(page.getByRole('combobox',{name:'Reminder time zone',exact:true})).toHaveCount(0);await page.getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.getByRole('button',{name:'Add task on 2026-11-02',exact:true}).click();await expect(page.getByRole('group',{name:'Task reminder',exact:true})).toHaveCount(0);await page.getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.locator('.event').filter({hasText:'Hidden event'}).first().click();const event=page.getByRole('dialog',{name:'Edit event',exact:true});await expect(event.getByRole('group',{name:'Event reminders',exact:true})).toHaveCount(0);await event.getByLabel('Title',{exact:true}).fill('Renamed event');await event.getByRole('button',{name:'Save',exact:true}).click();await expect.poll(()=>c.data.events[0].title).toBe('Renamed event');expect(c.data.events[0].reminders).toEqual(reminders);
+  await page.getByRole('button',{name:'Edit Hidden task',exact:true}).click();const task=page.getByRole('dialog',{name:'Edit daily task',exact:true});await expect(task.getByRole('group',{name:'Task reminder',exact:true})).toHaveCount(0);await task.getByLabel('Title',{exact:true}).fill('Renamed task');await task.getByRole('button',{name:'Save',exact:true}).click();await expect.poll(()=>c.data.tasks[0].title).toBe('Renamed task');expect(c.data.tasks[0].taskReminder).toEqual(taskReminder);
+});
+
+for(const channels of [{inApp:true,email:false,expected:['notification']},{inApp:false,email:true,expected:['email']}])test(`item forms show only enabled delivery choices (${channels.expected})`,async({page})=>{
+  await fixture(page,'pro',channels);await page.goto('/');await page.getByRole('button',{name:'Create event',exact:true}).click();const event=page.getByRole('dialog',{name:'Add event',exact:true});
+  await expect(event.getByRole('combobox',{name:'Reminder 1 delivery',exact:true}).locator('option')).toHaveText(channels.expected.map(x=>x==='email'?'Email':'Notification'));
+  await event.getByRole('button',{name:'Cancel',exact:true}).click();await page.getByRole('button',{name:'Add task on 2026-11-02',exact:true}).click();const task=page.getByRole('dialog',{name:'Add daily task',exact:true});await task.getByRole('checkbox',{name:'Remind me about this task'}).check();
+  await expect(task.getByRole('combobox',{name:'Task reminder delivery',exact:true}).locator('option')).toHaveText(channels.expected.map(x=>x==='email'?'Email':'Notification'));
+});
+
+test('delivery channels uses the same theme border as event reminder settings',async({page})=>{
+  await fixture(page);await settings(page);
+  const delivery=page.getByRole('group',{name:'Delivery channels',exact:true}),events=page.getByRole('group',{name:'Event reminders',exact:true});
+  expect(await delivery.evaluate(el=>getComputedStyle(el).borderTopColor)).toBe(await events.evaluate(el=>getComputedStyle(el).borderTopColor));
+});
+
 test('daily tasks opt into a local reminder and preserve it through editing and removal',async({page},info)=>{
-  const c=await fixture(page);await page.goto('/');
+  const c=await fixture(page,'pro',{inApp:true,email:true});await page.goto('/');
   await page.getByRole('button',{name:'Add task on 2026-11-02',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Add daily task',exact:true});
   await expect(dialog.getByRole('checkbox',{name:'Remind me about this task'})).not.toBeChecked();
@@ -138,12 +164,12 @@ test('daily tasks opt into a local reminder and preserve it through editing and 
 });
 
 test('global task reminders require a specific date and Free cannot select email',async({page})=>{
-  const c=await fixture(page,'free');await page.goto('/');
+  const c=await fixture(page,'free',{inApp:true});await page.goto('/');
   await page.locator('.global-disclosure').getByRole('button',{name:'Task',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Add global task',exact:true});
   await dialog.getByLabel('Title',{exact:true}).fill('Call supplier');await dialog.getByRole('checkbox',{name:'Remind me about this task'}).check();
   await dialog.getByLabel('Task reminder date',{exact:true}).fill('2026-11-05');
-  await expect(dialog.locator('option[value="email"]')).toHaveJSProperty('disabled',true);
+  await expect(dialog.locator('option[value="email"]')).toHaveCount(0);
   await dialog.getByRole('button',{name:'Save',exact:true}).click();await expect.poll(()=>c.data.tasks.length).toBe(1);
   expect(c.data.tasks[0].taskReminder.date).toBe('2026-11-05');expect(c.data.tasks[0].taskReminder.delivery).toBe('notification');
 });

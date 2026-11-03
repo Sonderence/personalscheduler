@@ -1,5 +1,6 @@
 import { EventReminders } from './Reminders';
 import { TaskReminder } from './TaskReminder';
+import { reminderDeliveryOptions } from './reminder-options';
 import { useReminders } from './reminder-context';
 import { reminderLimit } from '../shared/reminders';
 import { TimeField } from './TimeField';
@@ -58,7 +59,7 @@ function selectingText(node){const selection=window.getSelection();return Boolea
 
 const styles = `
 .event,.task .task-edit{user-select:text;-webkit-user-select:text;}
-.daily-tasks-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:10px 0 0;}.daily-tasks-heading p{margin:0;}.week-add-task{font-size:11px;white-space:nowrap;}.more-tasks{display:block;clear:both;}
+.daily-tasks-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:10px 0 0;}.daily-tasks-heading p{margin:0;}.week-add-task{font-size:11px;white-space:nowrap;text-decoration:none;}.more-tasks{display:block;clear:both;}
 .event.timed{display:flex;flex-direction:column;justify-content:flex-start;gap:3px;height:auto;padding:7px 8px;}.event.timed strong{line-height:16px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;flex-shrink:0;}.event.timed small{line-height:13px;margin-top:0;flex-shrink:0;}.timed .event-description{white-space:normal;}
 .row.time-fields{display:grid;align-items:start;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%;}.time-field{min-width:0;font-size:12px;margin:15px 0;}.time-combo{position:relative;margin-top:7px;}.time-combo input{width:100%;min-width:0;padding:10px 35px 10px 10px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;font-size:13px;}.time-combo select{position:absolute;right:0;top:0;width:32px;height:100%;opacity:0;cursor:pointer;}.time-arrow{position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none;}.time-combo:focus-within{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px;}.time-combo input:focus{outline:none;}.app .overnight-toggle{display:inline-flex;cursor:pointer;width:fit-content;max-width:100%;}
 
@@ -326,7 +327,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
 
   function open(type, extra = {}) {
     setError("");
-    const times=defaultEventTime();
+    const times=defaultEventTime(),deliveries=reminderDeliveryOptions(reminderContext?.settings,tier);
     const initialDate=extra.date || date;
     setDialog({
       type,
@@ -337,7 +338,7 @@ export default function App({ data, setData, profile, tier='free', onReminderSet
       description: "",
       color: defaultColor(data),
       repeat: "none",
-      ...(type==='event'&&!extra.id&&!temporary?{reminders:(reminderContext?.settings?.defaults||[]).slice(0,reminderLimit(tier)).map(r=>paid?r:{...r,delivery:'notification'}),reminderTimeZone:Intl.DateTimeFormat().resolvedOptions().timeZone}:{}),
+      ...(type==='event'&&!extra.id&&!temporary?{reminders:(reminderContext?.settings?.defaults||[]).slice(0,reminderLimit(tier)).map(r=>({...r,delivery:deliveries.length&&!deliveries.includes(r.delivery)?deliveries[0]:paid?r.delivery:'notification'})),reminderTimeZone:Intl.DateTimeFormat().resolvedOptions().timeZone}:{}),
       tagId: null,
       global: false,
       ...extra,
