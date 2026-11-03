@@ -1,4 +1,4 @@
-# Event reminders — free hosting setup
+# Event and task reminders — free hosting setup
 
 This version uses **Supabase Cron + one Edge Function**, not a paid Render scheduled job. Keep your existing Render, Supabase, and Resend services on their Free plans. No upgrade, paid cron service, or always-on Render instance is required.
 
@@ -14,6 +14,10 @@ If you stopped after adding the VAPID variables in Render: **keep those keys and
 ## Setup, in order
 
 ### Reminder control updates
+
+New accounts start with the master reminder switch and all delivery channels off. Existing explicit settings are preserved, including legacy channel opt-ins. Task reminders are optional and off on every task until selected in its Add/Edit dialog. A daily task uses its scheduled date and chosen local time; repeating daily/weekly tasks remind on incomplete, non-skipped occurrences. A global task uses a specific reminder date and time. Each task has one reminder; email and Both remain Premium/Pro features. Completing, deleting, moving or rescheduling a task is revalidated before delivery. Quiet hours, DST behavior, five-minute freshness, account isolation, deduplication, and the existing free delivery budgets apply to tasks too. No overdue nagging or automatic carryover reminders are added.
+
+For this update, deploy the current Edge Function bundle as well as Render. No SQL migration, new secret, or new service is needed.
 
 The account's Event reminders switch pauses all three event delivery channels immediately when saved, while keeping channel choices and event reminder timings. The daily agenda banner is a separate setting. Older accounts keep their existing behavior until the switch is turned off. No new SQL migration is required; deploy the updated `spiketail-reminders` Edge Function as well as the web server so background email and device delivery honor the switch.
 

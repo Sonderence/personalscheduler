@@ -7,13 +7,13 @@ import { deliveryId, validateSubscription } from '../server/reminders.js';
 
 const event={id:'event',title:'Private event',type:'event',date:'2026-11-02',start:'10:00',end:'11:00',description:'',global:false,repeat:'none',color:'Green',reminders:[{minutes:10,delivery:'both'}],reminderTimeZone:'America/Chicago'};
 const data=events=>({events,tasks:[],history:[],theme:'Spiketail'});
-const settings={...DEFAULT_REMINDER_SETTINGS,inApp:true,device:true,email:true,timeZone:'America/Chicago'};
+const settings={...DEFAULT_REMINDER_SETTINGS,enabled:true,inApp:true,device:true,email:true,timeZone:'America/Chicago'};
 const now=new Date('2026-11-02T15:50:00Z');
 
 test('opt-in delivery respects channels, tiers, exact times, quiet hours and stale expiry',()=>{
   assert.deepEqual(dueReminders(data([event]),DEFAULT_REMINDER_SETTINGS,'pro',now),[]);
   assert.deepEqual(dueReminders(data([event]),{...settings,enabled:false},'pro',now),[]);
-  assert.equal(validateReminderSettings({...DEFAULT_REMINDER_SETTINGS},'free',requireValue).enabled,true);
+  assert.equal(validateReminderSettings({...DEFAULT_REMINDER_SETTINGS},'free',requireValue).enabled,false);
   assert.throws(()=>validateReminderSettings({...DEFAULT_REMINDER_SETTINGS,enabled:'false'},'free',requireValue));
   assert.deepEqual(dueReminders(data([event]),settings,'pro',new Date(+now-1)),[]);
   assert.deepEqual(dueReminders(data([event]),settings,'pro',now).map(r=>r.channel),['inApp','device','email']);

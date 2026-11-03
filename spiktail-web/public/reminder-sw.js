@@ -9,7 +9,7 @@ self.addEventListener('push',event=>event.waitUntil((async()=>{
       const url=new URL(message.verificationUrl);
       if(url.protocol!=='https:'||!/^([a-z0-9-]+)\.supabase\.co$/.test(url.hostname)||url.port||url.username||url.password||url.pathname!=='/functions/v1/spiketail-reminders/device-status'||url.search||url.hash||typeof message.ticket!=='string')return;
       const response=await fetch(url.href,{headers:{Authorization:`Bearer ${message.ticket}`},credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)});
-      if(!response.ok)return;const status=await response.json();if(!status.allowed)return;if(status.hideDetails){message.title='Spiketail reminder';message.body='An event reminder is ready. Open Spiketail to view it.';}
+      if(!response.ok)return;const status=await response.json();if(!status.allowed)return;if(status.hideDetails){message.title='Spiketail reminder';message.body='A reminder is ready. Open Spiketail to view it.';}
     }catch{return;}
   }
   await self.registration.showNotification(message.title||'Spiketail reminder',{body:message.body||'',icon:'/pwa-192.png',badge:'/pwa-192.png',tag:message.id,data:{date:message.date,eventId:message.eventId},renotify:false});

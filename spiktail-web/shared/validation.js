@@ -1,4 +1,4 @@
-import { validateEventReminders } from './reminders.js';
+import { validateEventReminders, validateTaskReminder } from './reminders.js';
 import { validateTags } from './tags.js';
 import { EVENT_COLORS, LEGACY_EVENT_COLORS } from './calendar.js';
 import { occurrenceDates, occurrenceExists, firstOccurrence } from './recurrence.js';
@@ -88,6 +88,7 @@ export function validateState(value,now=new Date()) {
       requireValue(['none','daily','weekly'].includes(item.repeat), 'Invalid repeat rule.');
       requireValue(text(item.description, 0, 10000), 'Invalid description.');
       if (kind === 'event') {requireValue(!item.global && item.repeat==='none','Invalid event type.');validateEventDetails(item);validateRecurrence(item);}
+      else validateTaskReminder(item,requireValue);
       if (item.done !== undefined) requireValue(item.done && typeof item.done === 'object' && !Array.isArray(item.done) && Object.keys(item.done).length <= 20000 && Object.entries(item.done).every(([k,v]) => dateValid(k) && typeof v === 'boolean'), 'Invalid completion dates.');
       if (item.completedAt != null) requireValue(Number.isSafeInteger(item.completedAt) && item.completedAt > 0, 'Invalid completion time.');
       if(item.skippedDates!==undefined)requireValue(kind==='task'&&Array.isArray(item.skippedDates)&&item.skippedDates.length<=20000&&new Set(item.skippedDates).size===item.skippedDates.length&&item.skippedDates.every(dateValid),'Invalid moved task dates.');

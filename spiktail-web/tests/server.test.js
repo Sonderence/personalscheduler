@@ -52,6 +52,7 @@ test('event reminder settings are authenticated, tier checked, opt-in and isolat
   const {request,db}=await fixture(t,{remindersEnabled:true});
   assert.equal((await request('/reminders/settings',{cookie:false})).status,401);
   const initial=await (await request('/reminders/settings')).json();
+  assert.equal(initial.settings.enabled,false);
   assert.equal(initial.settings.inApp,false);assert.equal(initial.settings.email,false);
   let settings={...initial.settings,inApp:true};
   assert.equal((await request('/reminders/settings',{method:'PUT',body:{settings},requestOrigin:'https://evil.test'})).status,403);
@@ -77,6 +78,17 @@ test('pausing event reminders persists without clearing channels and blocks inbo
   assert.deepEqual((await (await request('/reminders/settings')).json()).settings,paused);
   assert.deepEqual((await (await request('/reminders/inbox')).json()).reminders,[]);
   assert.equal((await request('/reminders/test',{method:'POST',body:{}})).status,400);
+});
+
+test('task reminders sync privately and email reminder upgrades are server-enforced',async t=>{
+  const {request,db}=await fixture(t,{remindersEnabled:true});
+  const task={id:'task',title:'Read proposal',type:'task',global:false,date:'2026-11-03',repeat:'daily',description:'',taskReminder:{time:'09:00',timeZone:'America/Chicago',delivery:'email'}};
+  const data={...blank(),tasks:[task]};
+  assert.equal((await request('/state',{method:'PUT',body:{data,revision:0}})).status,403);
+  db.owner='A';assert.equal((await request('/state',{method:'PUT',body:{data,revision:0}})).status,200);
+  assert.deepEqual((await (await request('/state')).json()).data.tasks[0].taskReminder,task.taskReminder);
+  assert.deepEqual(db.tables.account_state.find(r=>r.user_id==='B').data.tasks,[]);
+  assert.equal((await request('/state',{method:'PUT',body:{data:{...data,tasks:[{...task,taskReminder:{...task.taskReminder,time:'invalid'}}]},revision:1}})).status,400);
 });
 
 test('unconfigured reminders fail explicitly without querying missing tables',async t=>{
