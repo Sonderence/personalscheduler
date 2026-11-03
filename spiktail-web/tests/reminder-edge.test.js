@@ -36,7 +36,7 @@ test('device verification checks the bound session, access, toggles and privacy 
   const {request,state}=fixture();
   const result=await request('/device-status',{token:ticket(),origin:env.APP_ORIGIN});
   assert.deepEqual(await result.json(),{allowed:true,hideDetails:true});assert.equal(result.headers.get('access-control-allow-origin'),env.APP_ORIGIN);
-  for(const patch of [{active:false},{allowed:false},{device:false},{sessionHash:'new-sign-in'},{settings:{device:false,hideDetails:false,quietEnabled:false}},{settings:{device:true,hideDetails:false,quietEnabled:true,timeZone:'UTC',quietStart:'15:00',quietEnd:'17:00'}}]){
+  for(const patch of [{active:false},{allowed:false},{device:false},{sessionHash:'new-sign-in'},{settings:{enabled:false,device:true,hideDetails:false,quietEnabled:false}},{settings:{device:false,hideDetails:false,quietEnabled:false}},{settings:{device:true,hideDetails:false,quietEnabled:true,timeZone:'UTC',quietStart:'15:00',quietEnd:'17:00'}}]){
     const f=fixture();Object.assign(f.state,patch);assert.equal((await (await f.request('/device-status',{token:ticket()})).json()).allowed,false);
   }
   assert.equal((await request('/device-status',{token:env.REMINDER_CRON_SECRET})).status,401);

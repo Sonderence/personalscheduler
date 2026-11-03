@@ -3,7 +3,7 @@ import { nextDate } from './calendar.js';
 
 export const reminderLimit = tier => ({free:1,premium:3,pro:5})[tier] || 1;
 export const paidReminders = tier => tier==='premium'||tier==='pro';
-export const DEFAULT_REMINDER_SETTINGS = {inApp:false,device:false,email:false,hideDetails:true,timeZone:'UTC',quietEnabled:false,quietStart:'22:00',quietEnd:'07:00',defaults:[{minutes:10,delivery:'notification'}]};
+export const DEFAULT_REMINDER_SETTINGS = {enabled:true,inApp:false,device:false,email:false,hideDetails:true,timeZone:'UTC',quietEnabled:false,quietStart:'22:00',quietEnd:'07:00',defaults:[{minutes:10,delivery:'notification'}]};
 const formatters=new Map();
 function formatter(zone){if(!formatters.has(zone)){if(formatters.size>=128)formatters.delete(formatters.keys().next().value);formatters.set(zone,new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}));}return formatters.get(zone);}
 export function validZone(zone){try{return typeof zone==='string'&&zone.length<=100&&Boolean(new Intl.DateTimeFormat('en',{timeZone:zone}));}catch{return false;}}
@@ -15,7 +15,7 @@ export function validateReminders(list,check){
 export function validateReminderSettings(value,tier,check,previous){
   check(value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).every(k=>Object.hasOwn(DEFAULT_REMINDER_SETTINGS,k)),'Invalid notification settings.');
   const s={...DEFAULT_REMINDER_SETTINGS,...value};
-  for(const key of ['inApp','device','email','hideDetails','quietEnabled'])check(typeof s[key]==='boolean','Invalid notification preference.');
+  for(const key of ['enabled','inApp','device','email','hideDetails','quietEnabled'])check(typeof s[key]==='boolean','Invalid notification preference.');
   check(validZone(s.timeZone)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s.quietStart)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s.quietEnd),'Choose a valid time zone and quiet hours.');
   validateReminders(s.defaults,check);
   const keptDefaults=JSON.stringify(s.defaults)===JSON.stringify(previous?.defaults);
@@ -49,6 +49,7 @@ export function wallInstant(day,time,zone){
 export function quietAt(time,s){if(!s.quietEnabled||s.quietStart===s.quietEnd)return false;const p=zonedParts(time,s.timeZone),t=`${p.hour}:${p.minute}`;return s.quietStart<s.quietEnd?t>=s.quietStart&&t<s.quietEnd:t>=s.quietStart||t<s.quietEnd;}
 export function dueReminders(data,settings,tier,now=new Date()){
   const s={...DEFAULT_REMINDER_SETTINGS,...settings},current=+now,result=[];
+  if(s.enabled===false)return result;
   for(const series of data.events){
     const lists=[series.reminders||[],...Object.values(series.exceptions||{}).filter(Boolean).map(e=>e.reminders||series.reminders||[])];
     const minutes=lists.flatMap(rows=>rows.map(r=>r.minutes));if(!minutes.length)continue;

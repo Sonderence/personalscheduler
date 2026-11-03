@@ -13,6 +13,12 @@ If you stopped after adding the VAPID variables in Render: **keep those keys and
 
 ## Setup, in order
 
+### Reminder control updates
+
+The account's Event reminders switch pauses all three event delivery channels immediately when saved, while keeping channel choices and event reminder timings. The daily agenda banner is a separate setting. Older accounts keep their existing behavior until the switch is turned off. No new SQL migration is required; deploy the updated `spiketail-reminders` Edge Function as well as the web server so background email and device delivery honor the switch.
+
+Time-zone dropdowns initially use the device's time zone. Saved choices remain selected across sign-ins and devices. The account time zone controls quiet hours; each event has its own time zone, initially taken from the device creating it. Selecting another zone anchors that event's reminder time to that zone.
+
 ### 1. Prepare the database
 
 Back up your project first. In a **new Supabase SQL Editor query**, paste the contents of `supabase/migrations/202611020001_event_reminders.sql` and run it once after the existing migrations. Paste SQL contents, not the path. If it already succeeded, do not rerun it. This revision does not require a replacement table migration.

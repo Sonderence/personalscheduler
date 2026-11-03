@@ -33,7 +33,7 @@ export function createReminderEdgeHandler({env,createClient,run=runReminders,clo
         const allowed=sessions.some(s=>s.user_id===device.user_id)&&checked(await database.rpc('user_access_allowed',{p_user:device.user_id}));
         if(!allowed)return json({allowed:false,hideDetails:true});
         const row=checked(await database.from('reminder_settings').select('settings').eq('user_id',device.user_id).maybeSingle());
-        return json({allowed:Boolean(row?.settings.device&&!quietAt(clock(),row.settings)),hideDetails:row?.settings.hideDetails!==false});
+        return json({allowed:Boolean(row?.settings.enabled!==false&&row?.settings.device&&!quietAt(clock(),row.settings)),hideDetails:row?.settings.hideDetails!==false});
       }catch{return json({error:'Reminder verification unavailable.'},503);}
     }
     const emailProbe=path.endsWith('/spiketail-reminders/email-check');

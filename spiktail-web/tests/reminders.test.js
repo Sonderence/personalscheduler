@@ -12,6 +12,9 @@ const now=new Date('2026-11-02T15:50:00Z');
 
 test('opt-in delivery respects channels, tiers, exact times, quiet hours and stale expiry',()=>{
   assert.deepEqual(dueReminders(data([event]),DEFAULT_REMINDER_SETTINGS,'pro',now),[]);
+  assert.deepEqual(dueReminders(data([event]),{...settings,enabled:false},'pro',now),[]);
+  assert.equal(validateReminderSettings({...DEFAULT_REMINDER_SETTINGS},'free',requireValue).enabled,true);
+  assert.throws(()=>validateReminderSettings({...DEFAULT_REMINDER_SETTINGS,enabled:'false'},'free',requireValue));
   assert.deepEqual(dueReminders(data([event]),settings,'pro',new Date(+now-1)),[]);
   assert.deepEqual(dueReminders(data([event]),settings,'pro',now).map(r=>r.channel),['inApp','device','email']);
   assert.deepEqual(dueReminders(data([event]),settings,'free',now).map(r=>r.channel),['inApp','device']);

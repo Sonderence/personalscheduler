@@ -12,7 +12,7 @@ export async function probeOwnerEmail({db,sendEmail,now=new Date()}){
     const accounts=checked(await db.rpc('reminder_accounts',{p_after:cursor}));
     for(const account of accounts){
       const access=checked(await db.rpc('account_access',{p_user:account.user_id,p_preview:null}));
-      if(access.role==='admin'&&account.settings.email===true){owner=account;break;}
+      if(access.role==='admin'&&account.settings.enabled!==false&&account.settings.email===true){owner=account;break;}
     }
     if(owner||accounts.length<100)break;cursor=accounts.at(-1).user_id;
   }

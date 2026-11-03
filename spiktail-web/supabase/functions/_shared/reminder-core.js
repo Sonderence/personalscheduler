@@ -116,7 +116,7 @@ function expandEvents(events, from, to) {
 // shared/reminders.js
 var reminderLimit = (tier) => ({ free: 1, premium: 3, pro: 5 })[tier] || 1;
 var paidReminders = (tier) => tier === "premium" || tier === "pro";
-var DEFAULT_REMINDER_SETTINGS = { inApp: false, device: false, email: false, hideDetails: true, timeZone: "UTC", quietEnabled: false, quietStart: "22:00", quietEnd: "07:00", defaults: [{ minutes: 10, delivery: "notification" }] };
+var DEFAULT_REMINDER_SETTINGS = { enabled: true, inApp: false, device: false, email: false, hideDetails: true, timeZone: "UTC", quietEnabled: false, quietStart: "22:00", quietEnd: "07:00", defaults: [{ minutes: 10, delivery: "notification" }] };
 var formatters = /* @__PURE__ */ new Map();
 function formatter(zone) {
   if (!formatters.has(zone)) {
@@ -158,6 +158,7 @@ function quietAt(time, s) {
 }
 function dueReminders(data, settings, tier, now = /* @__PURE__ */ new Date()) {
   const s = { ...DEFAULT_REMINDER_SETTINGS, ...settings }, current = +now, result = [];
+  if (s.enabled === false) return result;
   for (const series of data.events) {
     const lists = [series.reminders || [], ...Object.values(series.exceptions || {}).filter(Boolean).map((e) => e.reminders || series.reminders || [])];
     const minutes = lists.flatMap((rows) => rows.map((r) => r.minutes));
@@ -468,7 +469,7 @@ async function probeOwnerEmail({ db, sendEmail, now = /* @__PURE__ */ new Date()
     const accounts = checked(await db.rpc("reminder_accounts", { p_after: cursor }));
     for (const account of accounts) {
       const access = checked(await db.rpc("account_access", { p_user: account.user_id, p_preview: null }));
-      if (access.role === "admin" && account.settings.email === true) {
+      if (access.role === "admin" && account.settings.enabled !== false && account.settings.email === true) {
         owner = account;
         break;
       }
@@ -517,7 +518,7 @@ function createReminderEdgeHandler({ env, createClient, run = runReminders, cloc
         const allowed = sessions.some((s) => s.user_id === device.user_id) && checked(await database.rpc("user_access_allowed", { p_user: device.user_id }));
         if (!allowed) return json({ allowed: false, hideDetails: true });
         const row = checked(await database.from("reminder_settings").select("settings").eq("user_id", device.user_id).maybeSingle());
-        return json({ allowed: Boolean(row?.settings.device && !quietAt(clock(), row.settings)), hideDetails: row?.settings.hideDetails !== false });
+        return json({ allowed: Boolean(row?.settings.enabled !== false && row?.settings.device && !quietAt(clock(), row.settings)), hideDetails: row?.settings.hideDetails !== false });
       } catch {
         return json({ error: "Reminder verification unavailable." }, 503);
       }

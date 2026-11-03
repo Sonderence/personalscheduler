@@ -46,7 +46,7 @@ test('outbox sends independently of browser activity, deduplicates ticks, and le
   assert.equal(f.logs.some(log=>log.includes('Appointment')||log.includes('example.com')),false);
 });
 test('outbox revalidates the latest event and approval before each delivery',async()=>{
-  for(const change of [f=>{f.a.data.events=[];},f=>{f.db.allowed=false;},f=>{f.a.settings.email=false;f.a.settings.device=false;}]){
+  for(const change of [f=>{f.a.data.events=[];},f=>{f.db.allowed=false;},f=>{f.a.settings.enabled=false;},f=>{f.a.settings.email=false;f.a.settings.device=false;}]){
     const f=fixture();f.db.beforeSend=()=>change(f);await runReminders(f.options);assert.equal(f.sent.length,0);
     assert.equal(f.tables.reminder_deliveries.filter(j=>j.status==='cancelled').length,2);
   }
