@@ -95,3 +95,14 @@ test('logout clears displayed device alerts and unsubscribes this browser withou
   await expect(page.getByRole('heading',{name:'Log in',exact:true})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>window.clearedReminders)).toBe(1);await expect.poll(()=>page.evaluate(()=>window.unsubscribedReminders)).toBe(1);
 });
+test('time-zone dropdowns preserve saved choices and the themed master switch pauses all automatic event reminders',async({page},info)=>{
+  const c=await fixture(page,'pro',{inApp:true,email:true,device:true});await settings(page);
+  const zone=page.getByRole('combobox',{name:'Reminder preferences time zone',exact:true});await expect(zone).toHaveValue('America/Chicago');await expect(zone.locator('option:checked')).toContainText('This device');
+  await zone.selectOption('America/New_York');await page.getByRole('button',{name:'Save reminder preferences'}).click();await expect.poll(()=>c.settings.timeZone).toBe('America/New_York');
+  const toggle=page.getByRole('switch',{name:'Event reminders',exact:true});await expect(toggle).toBeChecked();await toggle.click();await expect(toggle).not.toBeChecked();await expect.poll(()=>c.settings.enabled).toBe(false);expect(c.settings.email).toBe(true);expect(c.settings.device).toBe(true);expect(c.settings.inApp).toBe(true);
+  await expect(page.getByRole('checkbox',{name:'Email reminders',exact:true})).toBeDisabled();await expect(page.getByRole('button',{name:'Enable on this device',exact:true})).toBeDisabled();
+  await page.screenshot({path:info.outputPath('event-reminders-paused.png'),fullPage:true});
+  await page.reload();await expect(toggle).not.toBeChecked();await expect(zone).toHaveValue('America/New_York');
+  await toggle.focus();await page.keyboard.press('Space');await expect(toggle).toBeChecked();await expect.poll(()=>c.settings.enabled).toBe(true);await expect(page.getByRole('checkbox',{name:'Email reminders',exact:true})).toBeChecked();
+  await page.getByRole('button',{name:'← Back to calendar'}).click();await page.getByRole('button',{name:'Create event',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Add event',exact:true});await expect(dialog.getByRole('combobox',{name:'Reminder time zone',exact:true})).toHaveValue('America/Chicago');await dialog.getByRole('combobox',{name:'Reminder time zone',exact:true}).selectOption('Europe/London');await dialog.getByLabel('Title',{exact:true}).fill('Chosen time zone');await dialog.getByRole('button',{name:'Save',exact:true}).click();await expect.poll(()=>c.data.events.at(-1)?.reminderTimeZone).toBe('Europe/London');
+});

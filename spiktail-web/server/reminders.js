@@ -21,7 +21,7 @@ export function installReminderRoutes(app,{db,session,rate,now,pushPublicKey,sen
     requireValue(typeof req.query.id==='string'&&/^[a-f0-9]{64}$/.test(req.query.id),'Invalid device.');
     const row=checked(await db.from('push_devices').select('id').eq('id',req.query.id).eq('user_id',req.account).eq('session_hash',req.sessionHash).maybeSingle());
     const settings=checked(await db.from('reminder_settings').select('settings').eq('user_id',req.account).maybeSingle());
-    res.json({allowed:Boolean(row&&settings?.settings.device),hideDetails:settings?.settings.hideDetails!==false});
+    res.json({allowed:Boolean(row&&settings?.settings.enabled!==false&&settings?.settings.device),hideDetails:settings?.settings.hideDetails!==false});
   });
   app.get('/api/reminders/settings',async(req,res)=>{
     const row=checked(await db.from('reminder_settings').select('settings').eq('user_id',req.account).maybeSingle());
@@ -49,13 +49,15 @@ export function installReminderRoutes(app,{db,session,rate,now,pushPublicKey,sen
   });
   app.post('/api/reminders/test',async(req,res)=>{
     await rate(`reminder-test:${req.account}`,3,300);requireValue(sendTestPush,'Device notifications have not been configured.',503);
+    const preferences=checked(await db.from('reminder_settings').select('settings').eq('user_id',req.account).maybeSingle());
+    requireValue(preferences?.settings.enabled!==false,'Turn on event reminders before sending a test.');
     const rows=checked(await db.from('push_devices').select('subscription').eq('user_id',req.account).eq('session_hash',req.sessionHash));
     requireValue(rows.length,'Enable notifications on this device first.');
     await sendTestPush(rows[0].subscription);res.json({ok:true});
   });
   app.get('/api/reminders/inbox',async(req,res)=>{
     const preferences=checked(await db.from('reminder_settings').select('settings').eq('user_id',req.account).maybeSingle());
-    if(!preferences?.settings.inApp)return res.json({reminders:[]});
+    if(preferences?.settings.enabled===false||!preferences?.settings.inApp)return res.json({reminders:[]});
     const {settings}=preferences;
     const {data}=checked(await db.from('account_state').select('data').eq('user_id',req.account).single());
     const current=dueReminders(data,settings,req.access.effectiveTier,now());

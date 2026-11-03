@@ -69,6 +69,16 @@ test('event reminder settings are authenticated, tier checked, opt-in and isolat
   assert.equal((await request('/reminders/device',{method:'DELETE',body:{}})).status,200);assert.equal(db.tables.push_devices.length,0);
 });
 
+test('pausing event reminders persists without clearing channels and blocks inbox and test delivery',async t=>{
+  const {request,db}=await fixture(t,{remindersEnabled:true});db.owner='A';
+  const {settings}=await (await request('/reminders/settings')).json();
+  const paused={...settings,enabled:false,inApp:true,device:true,email:true};
+  assert.equal((await request('/reminders/settings',{method:'PUT',body:{settings:paused}})).status,200);
+  assert.deepEqual((await (await request('/reminders/settings')).json()).settings,paused);
+  assert.deepEqual((await (await request('/reminders/inbox')).json()).reminders,[]);
+  assert.equal((await request('/reminders/test',{method:'POST',body:{}})).status,400);
+});
+
 test('unconfigured reminders fail explicitly without querying missing tables',async t=>{
   const {request}=await fixture(t);
   const result=await (await request('/reminders/settings')).json();assert.equal(result.configured,false);
