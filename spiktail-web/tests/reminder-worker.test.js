@@ -7,7 +7,7 @@ import { emailSender } from '../server/reminder-email.js';
 const instant=new Date('2026-11-02T15:50:00Z');
 function fixture(){
   const event={id:'e',date:'2026-11-02',start:'16:00',end:'17:00',title:'Appointment',reminders:[{minutes:10,delivery:'both'}],reminderTimeZone:'UTC'};
-  const a={user_id:'A',tier:'pro',email:'a@example.com',settings:{...DEFAULT_REMINDER_SETTINGS,inApp:true,device:true,email:true},data:{events:[event]}};
+  const a={user_id:'A',tier:'pro',email:'a@example.com',settings:{...DEFAULT_REMINDER_SETTINGS,enabled:true,inApp:true,device:true,email:true},data:{events:[event]}};
   const tables={account_state:[{user_id:'A',data:a.data}],reminder_settings:[{user_id:'A',settings:a.settings}],push_devices:[{id:'device',user_id:'A',session_hash:'session',subscription:{endpoint:'https://web.push.apple.com/test'}}],reminder_deliveries:[]};
   const sent=[],logs=[];
   const db={allowed:true,session:true,rate:true,beforeSend:null,tables,auth:{admin:{getUserById:async()=>({data:{user:{email:a.email,email_confirmed_at:'confirmed'}}})}},
@@ -51,6 +51,16 @@ test('outbox revalidates the latest event and approval before each delivery',asy
     assert.equal(f.tables.reminder_deliveries.filter(j=>j.status==='cancelled').length,2);
   }
 });
+test('task reminders deduplicate ticks and revalidate completion, deletion and rescheduling before delivery',async()=>{
+  const make=()=>{const f=fixture();f.a.data.events=[];f.a.data.tasks=[{id:'e',date:'2026-11-02',title:'Read proposal',global:false,repeat:'none',taskReminder:{time:'15:50',timeZone:'UTC',delivery:'both'}}];return f;};
+  const normal=make();await runReminders(normal.options);await runReminders(normal.options);
+  assert.deepEqual(normal.sent.map(s=>s.channel).sort(),['device','email']);
+  assert.equal(normal.tables.reminder_deliveries.length,3);assert.equal(normal.sent[0].args[1].kind,'task');
+  for(const change of [f=>{f.a.data.tasks=[];},f=>{f.a.data.tasks[0].done={'2026-11-02':true};},f=>{f.a.data.tasks[0].taskReminder.time='17:00';},f=>{f.a.settings.enabled=false;}]){
+    const f=make();f.db.beforeSend=()=>change(f);await runReminders(f.options);assert.equal(f.sent.length,0);assert.equal(f.tables.reminder_deliveries.filter(j=>j.status==='cancelled').length,2);
+  }
+});
+
 test('expired sessions cancel push without stopping opted-in account email',async()=>{
   const f=fixture();f.db.session=false;await runReminders(f.options);assert.deepEqual(f.sent.map(s=>s.channel),['email']);
 });

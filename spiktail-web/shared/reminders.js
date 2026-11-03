@@ -1,10 +1,20 @@
 import { expandEvents } from './recurrence.js';
-import { nextDate } from './calendar.js';
+import { nextDate, taskOccurs } from './calendar.js';
 
 export const reminderLimit = tier => ({free:1,premium:3,pro:5})[tier] || 1;
 export const paidReminders = tier => tier==='premium'||tier==='pro';
-export const DEFAULT_REMINDER_SETTINGS = {enabled:true,inApp:false,device:false,email:false,hideDetails:true,timeZone:'UTC',quietEnabled:false,quietStart:'22:00',quietEnd:'07:00',defaults:[{minutes:10,delivery:'notification'}]};
+export const DEFAULT_REMINDER_SETTINGS = {enabled:false,inApp:false,device:false,email:false,hideDetails:true,timeZone:'UTC',quietEnabled:false,quietStart:'22:00',quietEnd:'07:00',defaults:[{minutes:10,delivery:'notification'}]};
 const formatters=new Map();
+// Legacy saved channel opt-ins predate the master switch. Preserve those choices;
+// an empty/new account is off, and an explicit false always wins.
+export function reminderSettings(value){return {...DEFAULT_REMINDER_SETTINGS,...value,enabled:value?.enabled??Boolean(value?.inApp||value?.device||value?.email)};}
+export function validateTaskReminder(task,check){
+  const r=task.taskReminder;if(r==null)return;
+  check(r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['time','timeZone','delivery','date'].includes(k)),'Invalid task reminder.');
+  check(typeof r.time==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time)&&validZone(r.timeZone)&&['notification','email','both'].includes(r.delivery),'Choose a valid task reminder time, time zone and delivery.');
+  if(task.global)check(typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&!Number.isNaN(Date.parse(r.date))&&new Date(r.date+'T12:00:00Z').toISOString().slice(0,10)===r.date,'Choose a valid reminder date for a global task.');
+  else check(r.date===undefined,'Daily task reminders use the task’s scheduled date.');
+}
 function formatter(zone){if(!formatters.has(zone)){if(formatters.size>=128)formatters.delete(formatters.keys().next().value);formatters.set(zone,new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}));}return formatters.get(zone);}
 export function validZone(zone){try{return typeof zone==='string'&&zone.length<=100&&Boolean(new Intl.DateTimeFormat('en',{timeZone:zone}));}catch{return false;}}
 export function validateReminders(list,check){
@@ -14,7 +24,8 @@ export function validateReminders(list,check){
 }
 export function validateReminderSettings(value,tier,check,previous){
   check(value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).every(k=>Object.hasOwn(DEFAULT_REMINDER_SETTINGS,k)),'Invalid notification settings.');
-  const s={...DEFAULT_REMINDER_SETTINGS,...value};
+  check(value.enabled===undefined||typeof value.enabled==='boolean','Invalid notification preference.');
+  const s=reminderSettings(value);
   for(const key of ['enabled','inApp','device','email','hideDetails','quietEnabled'])check(typeof s[key]==='boolean','Invalid notification preference.');
   check(validZone(s.timeZone)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s.quietStart)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s.quietEnd),'Choose a valid time zone and quiet hours.');
   validateReminders(s.defaults,check);
@@ -35,6 +46,11 @@ export function validateReminderTier(data,previous,tier,check){
     check(paidReminders(tier)||list.every(r=>r.delivery==='notification'),'Email reminders require Premium or Pro.',403);
   };
   for(const e of data.events){const old=previous.events.find(x=>x.id===e.id);checkEvent(e,old);for(const [day,override] of Object.entries(e.exceptions||{}))if(override)checkEvent(override,old?.exceptions?.[day]||old);}
+  for(const task of data.tasks||[]){
+    const old=previous.tasks?.find(t=>t.id===task.id);
+    if(JSON.stringify(task.taskReminder)===JSON.stringify(old?.taskReminder))continue;
+    check(!task.taskReminder||paidReminders(tier)||task.taskReminder.delivery==='notification','Email reminders require Premium or Pro.',403);
+  }
 }
 export function zonedParts(time,zone){return Object.fromEntries(formatter(zone).formatToParts(new Date(time)).filter(p=>p.type!=='literal').map(p=>[p.type,p.value]));}
 export function zoneDay(time,zone){const p=zonedParts(time,zone);return `${p.year}-${p.month}-${p.day}`;}
@@ -48,9 +64,9 @@ export function wallInstant(day,time,zone){
 }
 export function quietAt(time,s){if(!s.quietEnabled||s.quietStart===s.quietEnd)return false;const p=zonedParts(time,s.timeZone),t=`${p.hour}:${p.minute}`;return s.quietStart<s.quietEnd?t>=s.quietStart&&t<s.quietEnd:t>=s.quietStart||t<s.quietEnd;}
 export function dueReminders(data,settings,tier,now=new Date()){
-  const s={...DEFAULT_REMINDER_SETTINGS,...settings},current=+now,result=[];
+  const s=reminderSettings(settings),current=+now,result=[];
   if(s.enabled===false)return result;
-  for(const series of data.events){
+  for(const series of data.events||[]){
     const lists=[series.reminders||[],...Object.values(series.exceptions||{}).filter(Boolean).map(e=>e.reminders||series.reminders||[])];
     const minutes=lists.flatMap(rows=>rows.map(r=>r.minutes));if(!minutes.length)continue;
     const leadDays=Math.min(29,Math.ceil(Math.max(...minutes)/1440)+1);
@@ -65,6 +81,20 @@ export function dueReminders(data,settings,tier,now=new Date()){
         if(r.delivery!=='email'){if(s.inApp)result.push({...base,channel:'inApp'});if(s.device)result.push({...base,channel:'device'});}
         if(r.delivery!=='notification'&&s.email&&paidReminders(tier))result.push({...base,channel:'email'});
       }
+    }
+  }
+  for(const task of data.tasks||[]){
+    const r=task.taskReminder;if(!r||!validZone(r.timeZone)||task.completedAt)continue;
+    const day=zoneDay(current,r.timeZone);
+    // At most two local dates are needed for the five-minute freshness window,
+    // including a reminder just before midnight. No unbounded series expansion.
+    for(const date of [nextDate(day,-1),day]){
+      if(task.global?date!==r.date:!taskOccurs(task,date)||task.done?.[date])continue;
+      const due=wallInstant(date,r.time,r.timeZone);
+      if(due===null||due>current||due<current-300000||quietAt(due,s))continue;
+      const base={kind:'task',taskId:task.id,global:Boolean(task.global),occurrence:date,date,start:r.time,timeZone:r.timeZone,title:task.title,minutes:0,due:new Date(due).toISOString()};
+      if(r.delivery!=='email'){if(s.inApp)result.push({...base,channel:'inApp'});if(s.device)result.push({...base,channel:'device'});}
+      if(r.delivery!=='notification'&&s.email&&paidReminders(tier))result.push({...base,channel:'email'});
     }
   }
   return result;

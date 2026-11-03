@@ -12,11 +12,12 @@ export function renderReminderEmail(event,appOrigin){
   const url=new URL(appOrigin);if(!['https:','http:'].includes(url.protocol))throw new Error('Use an HTTP(S) application origin.');
   const origin=url.origin,openUrl=`${origin}/?reminderDate=${encodeURIComponent(event.date)}`,settingsUrl=`${origin}/settings?section=notifications`;
   const date=readableDate(event.date),time=readableTime(event.start)+(event.end?` – ${readableTime(event.end)}${event.endNextDay?' (next day)':''}`:'');
-  const reminder=Number.isInteger(event.minutes)?event.minutes===0?'At event start':event.minutes%1440===0?`${event.minutes/1440} ${event.minutes===1440?'day':'days'} before`:event.minutes%60===0?`${event.minutes/60} ${event.minutes===60?'hour':'hours'} before`:`${event.minutes} minutes before`:'';
+  const reminder=Number.isInteger(event.minutes)?event.minutes===0?(event.kind==='task'?'At your chosen time':'At event start'):event.minutes%1440===0?`${event.minutes/1440} ${event.minutes===1440?'day':'days'} before`:event.minutes%60===0?`${event.minutes/60} ${event.minutes===60?'hour':'hours'} before`:`${event.minutes} minutes before`:'';
+  const label=event.kind==='task'?'Task reminder':'Event reminder';
   const title=escapeHtml(event.title),safeDate=escapeHtml(date),safeTime=escapeHtml(time),zone=escapeHtml(event.timeZone),safeReminder=escapeHtml(reminder);
-  const text=`Spiketail · Event reminder\n\n${event.title}\n${date}\n${time}\n${event.timeZone}${reminder?'\nReminder: '+reminder:''}\n\nOpen Spiketail: ${openUrl}\n\nYou received this because email reminders are enabled in your account.\nManage email reminders: ${settingsUrl}`;
+  const text=`Spiketail · ${label}\n\n${event.title}\n${date}\n${time}\n${event.timeZone}${reminder?'\nReminder: '+reminder:''}\n\nOpen Spiketail: ${openUrl}\n\nYou received this because email reminders are enabled in your account.\nManage email reminders: ${settingsUrl}`;
   const html=`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Spiketail event reminder</title></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Spiketail ${label.toLowerCase()}</title></head>
 <body style="margin:0;padding:0;background-color:#131314;color:#e5ece7;font-family:Arial,Helvetica,sans-serif;-webkit-text-size-adjust:100%;">
 <div style="display:none;max-height:0;overflow:hidden;font-size:1px;line-height:1px;opacity:0;mso-hide:all;">${title} · ${safeDate} · ${safeTime}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#131314"><tr><td align="center" style="padding:40px 16px;">
@@ -26,7 +27,7 @@ export function renderReminderEmail(event,appOrigin){
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding-right:10px;"><img src="${escapeHtml(origin)}/pwa-192.png" alt="" width="36" height="36" style="display:block;border:0;border-radius:8px;"></td><td style="font-size:27px;line-height:36px;font-weight:bold;color:#a5d9bd;">Spiketail</td></tr></table>
 <p style="margin:10px 0 0;font-size:13px;line-height:20px;color:#b0c3b7;">Calm the daily buzz.</p></td></tr>
 <tr><td style="padding:30px 28px 28px;">
-<p style="margin:0 0 12px;color:#a5d9bd;font-size:11px;line-height:18px;font-weight:bold;letter-spacing:1.6px;">EVENT REMINDER</p>
+<p style="margin:0 0 12px;color:#a5d9bd;font-size:11px;line-height:18px;font-weight:bold;letter-spacing:1.6px;">${label.toUpperCase()}</p>
 <h1 style="margin:0 0 24px;color:#e5ece7;font-size:28px;line-height:36px;font-weight:bold;overflow-wrap:anywhere;word-break:break-word;">${title}</h1>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#202923" style="border-left:3px solid #a5d9bd;border-radius:8px;"><tr><td style="padding:20px;">
 <p style="margin:0 0 8px;color:#e5ece7;font-size:16px;line-height:24px;font-weight:bold;">${safeDate}</p>

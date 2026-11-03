@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { DEFAULT_REMINDER_SETTINGS, dueReminders, validateReminderSettings } from '../shared/reminders.js';
+import { reminderSettings, dueReminders, validateReminderSettings } from '../shared/reminders.js';
 import { requireValue } from '../shared/validation.js';
 import { checked, deliveryId } from './reminder-common.js';
 export { deliveryId } from './reminder-common.js';
@@ -26,7 +26,7 @@ export function installReminderRoutes(app,{db,session,rate,now,pushPublicKey,sen
   app.get('/api/reminders/settings',async(req,res)=>{
     const row=checked(await db.from('reminder_settings').select('settings').eq('user_id',req.account).maybeSingle());
     const device=checked(await db.from('push_devices').select('id').eq('user_id',req.account).eq('session_hash',req.sessionHash));
-    res.json({settings:{...DEFAULT_REMINDER_SETTINGS,...row?.settings},pushPublicKey:pushPublicKey||null,deviceEnabled:device.length>0,configured:true,hasSavedSettings:Boolean(row)});
+    res.json({settings:reminderSettings(row?.settings),pushPublicKey:pushPublicKey||null,deviceEnabled:device.length>0,configured:true,hasSavedSettings:Boolean(row)});
   });
   app.put('/api/reminders/settings',async(req,res)=>{
     await rate(`reminder-settings:${req.account}`,30,60);

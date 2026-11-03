@@ -25,7 +25,7 @@ export function emailSender(env,fetchImpl=fetch){
   const origin=new URL(env.APP_ORIGIN).origin;
   return async(address,event,id)=>{
     const content=renderReminderEmail(event,origin);
-    const response=await fetchImpl('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${env.RESEND_API_KEY}`,'Content-Type':'application/json','Idempotency-Key':`reminder/${id}`},body:JSON.stringify({from:env.MAIL_FROM,to:address,subject:'Your Spiketail event reminder',...content}),signal:AbortSignal.timeout(10000)});
+    const response=await fetchImpl('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${env.RESEND_API_KEY}`,'Content-Type':'application/json','Idempotency-Key':`reminder/${id}`},body:JSON.stringify({from:env.MAIL_FROM,to:address,subject:event.kind==='task'?'Your Spiketail task reminder':'Your Spiketail event reminder',...content}),signal:AbortSignal.timeout(10000)});
     if(!response.ok)throw await emailError(response);
   };
 }

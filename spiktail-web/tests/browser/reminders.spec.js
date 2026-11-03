@@ -3,7 +3,7 @@ import { DEFAULT_REMINDER_SETTINGS } from '../../shared/reminders.js';
 
 test.use({timezoneId:'America/Chicago'});
 async function fixture(page,tier='pro',initial={}){
-  const c={revision:0,settings:{...DEFAULT_REMINDER_SETTINGS,timeZone:'America/Chicago',...initial},device:false,inbox:[],calls:[],data:{events:[],tasks:[],history:[],theme:'Spiketail',importDismissed:true}};
+  const c={revision:0,settings:{...DEFAULT_REMINDER_SETTINGS,enabled:true,timeZone:'America/Chicago',...initial},device:false,inbox:[],calls:[],data:{events:[],tasks:[],history:[],theme:'Spiketail',importDismissed:true}};
   await page.clock.setFixedTime(new Date('2026-11-02T09:00:00-06:00'));
   await page.route('**/api/**',async route=>{
     const req=route.request(),path=new URL(req.url()).pathname,body=req.method()==='GET'?null:req.postDataJSON();
@@ -79,7 +79,7 @@ test('quiet reminder cards open the event’s Day view and dismiss without editi
   const c=await fixture(page,'pro',{inApp:true});
   c.data.events=[{id:'event',type:'event',title:'Tomorrow’s review',date:'2026-11-03',start:'10:00',end:'11:00',global:false,repeat:'none',description:'',color:'Green'}];
   c.inbox=[{id:'a'.repeat(64),eventId:'event',title:'Tomorrow’s review',date:'2026-11-03',start:'10:00',timeZone:'America/Chicago'}];
-  await page.goto('/');const card=page.getByRole('region',{name:'Event reminders'});await expect(card).toContainText('Tomorrow’s review');
+  await page.goto('/');const card=page.getByRole('region',{name:'Event and task reminders'});await expect(card).toContainText('Tomorrow’s review');
   await page.screenshot({path:info.outputPath('quiet-event-reminder.png'),fullPage:true});
   await card.getByRole('button',{name:'Open event'}).click();await expect(page.locator('.timeline')).toBeVisible();await expect(page.locator('.daily-agenda')).toContainText('Tuesday, November 3');
   await expect(card.locator('article')).toHaveCount(0);expect(c.data.events[0].title).toBe('Tomorrow’s review');
@@ -99,10 +99,51 @@ test('time-zone dropdowns preserve saved choices and the themed master switch pa
   const c=await fixture(page,'pro',{inApp:true,email:true,device:true});await settings(page);
   const zone=page.getByRole('combobox',{name:'Reminder preferences time zone',exact:true});await expect(zone).toHaveValue('America/Chicago');await expect(zone.locator('option:checked')).toContainText('This device');
   await zone.selectOption('America/New_York');await page.getByRole('button',{name:'Save reminder preferences'}).click();await expect.poll(()=>c.settings.timeZone).toBe('America/New_York');
-  const toggle=page.getByRole('switch',{name:'Event reminders',exact:true});await expect(toggle).toBeChecked();await toggle.click();await expect(toggle).not.toBeChecked();await expect.poll(()=>c.settings.enabled).toBe(false);expect(c.settings.email).toBe(true);expect(c.settings.device).toBe(true);expect(c.settings.inApp).toBe(true);
+  const toggle=page.getByRole('switch',{name:'Event and task reminders',exact:true});await expect(toggle).toBeChecked();await toggle.click();await expect(toggle).not.toBeChecked();await expect.poll(()=>c.settings.enabled).toBe(false);expect(c.settings.email).toBe(true);expect(c.settings.device).toBe(true);expect(c.settings.inApp).toBe(true);
   await expect(page.getByRole('checkbox',{name:'Email reminders',exact:true})).toBeDisabled();await expect(page.getByRole('button',{name:'Enable on this device',exact:true})).toBeDisabled();
   await page.screenshot({path:info.outputPath('event-reminders-paused.png'),fullPage:true});
   await page.reload();await expect(toggle).not.toBeChecked();await expect(zone).toHaveValue('America/New_York');
   await toggle.focus();await page.keyboard.press('Space');await expect(toggle).toBeChecked();await expect.poll(()=>c.settings.enabled).toBe(true);await expect(page.getByRole('checkbox',{name:'Email reminders',exact:true})).toBeChecked();
   await page.getByRole('button',{name:'← Back to calendar'}).click();await page.getByRole('button',{name:'Create event',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Add event',exact:true});await expect(dialog.getByRole('combobox',{name:'Reminder time zone',exact:true})).toHaveValue('America/Chicago');await dialog.getByRole('combobox',{name:'Reminder time zone',exact:true}).selectOption('Europe/London');await dialog.getByLabel('Title',{exact:true}).fill('Chosen time zone');await dialog.getByRole('button',{name:'Save',exact:true}).click();await expect.poll(()=>c.data.events.at(-1)?.reminderTimeZone).toBe('Europe/London');
+});
+
+test('new accounts start with all notifications off and never request browser permission automatically',async({page})=>{
+  const c=await fixture(page,'pro',{enabled:false});await settings(page);
+  await expect(page.getByRole('switch',{name:'Event and task reminders',exact:true})).not.toBeChecked();
+  for(const name of ['In-app reminders','Device notifications','Email reminders']){const input=page.getByRole('checkbox',{name,exact:true});await expect(input).not.toBeChecked();await expect(input).toBeDisabled();}
+  expect(c.calls.some(c=>c.path==='/api/reminders/device')).toBe(false);
+  await page.getByRole('switch',{name:'Event and task reminders',exact:true}).click();
+  await expect(page.getByRole('checkbox',{name:'In-app reminders',exact:true})).toBeEnabled();
+  expect(c.settings.inApp).toBe(false);expect(c.settings.email).toBe(false);expect(c.settings.device).toBe(false);
+});
+
+test('daily tasks opt into a local reminder and preserve it through editing and removal',async({page},info)=>{
+  const c=await fixture(page);await page.goto('/');
+  await page.getByRole('button',{name:'Add task on 2026-11-02',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Add daily task',exact:true});
+  await expect(dialog.getByRole('checkbox',{name:'Remind me about this task'})).not.toBeChecked();
+  await dialog.getByLabel('Title',{exact:true}).fill('Read proposal');
+  await dialog.getByRole('checkbox',{name:'Remind me about this task'}).check();
+  await dialog.getByLabel('Task reminder time',{exact:true}).fill('14:30');
+  await dialog.getByRole('combobox',{name:'Task reminder time zone',exact:true}).selectOption('America/New_York');
+  await dialog.getByRole('combobox',{name:'Task reminder delivery',exact:true}).selectOption('both');
+  await page.setViewportSize({width:1280,height:1100});await dialog.getByLabel('Title',{exact:true}).focus();await page.screenshot({path:info.outputPath('task-reminder.png'),fullPage:true});
+  await dialog.getByRole('button',{name:'Save',exact:true}).click();
+  await expect.poll(()=>c.data.tasks.length).toBe(1);expect(c.data.tasks[0].taskReminder).toEqual({time:'14:30',timeZone:'America/New_York',delivery:'both'});
+  await page.getByText('Read proposal',{exact:true}).click();
+  const edit=page.getByRole('dialog',{name:'Edit daily task',exact:true});
+  await expect(edit.getByLabel('Task reminder time',{exact:true})).toHaveValue('14:30');
+  await edit.getByRole('checkbox',{name:'Remind me about this task'}).uncheck();await edit.getByRole('button',{name:'Save',exact:true}).click();
+  await expect.poll(()=>c.data.tasks[0].taskReminder).toBe(null);
+});
+
+test('global task reminders require a specific date and Free cannot select email',async({page})=>{
+  const c=await fixture(page,'free');await page.goto('/');
+  await page.locator('.global-disclosure').getByRole('button',{name:'Task',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Add global task',exact:true});
+  await dialog.getByLabel('Title',{exact:true}).fill('Call supplier');await dialog.getByRole('checkbox',{name:'Remind me about this task'}).check();
+  await dialog.getByLabel('Task reminder date',{exact:true}).fill('2026-11-05');
+  await expect(dialog.locator('option[value="email"]')).toHaveJSProperty('disabled',true);
+  await dialog.getByRole('button',{name:'Save',exact:true}).click();await expect.poll(()=>c.data.tasks.length).toBe(1);
+  expect(c.data.tasks[0].taskReminder.date).toBe('2026-11-05');expect(c.data.tasks[0].taskReminder.delivery).toBe('notification');
 });

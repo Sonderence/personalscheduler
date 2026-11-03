@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 
 // server/reminder-common.js
 import { createHash } from "node:crypto";
-var deliveryId = (user, r, device = "") => createHash("sha256").update(JSON.stringify([user, r.eventId, r.occurrence, r.minutes, r.due, r.channel, device])).digest("hex");
+var deliveryId = (user, r, device = "") => createHash("sha256").update(JSON.stringify([user, r.kind === "task" ? ["task", r.taskId] : r.eventId, r.occurrence, r.minutes, r.due, r.channel, device])).digest("hex");
 var checked = (result) => {
   if (result.error) throw Object.assign(new Error("Reminder service unavailable."), { status: 503, code: result.error.code });
   return result.data;
@@ -19,6 +19,10 @@ function nextDate(value, days = 1) {
   const date = /* @__PURE__ */ new Date(`${value}T12:00:00`);
   date.setDate(date.getDate() + days);
   return dateKey(date);
+}
+function taskOccurs(task, day) {
+  if (task.global || day < task.date || task.skippedDates?.includes(day)) return false;
+  return task.repeat === "daily" || task.repeat === "weekly" && (/* @__PURE__ */ new Date(day + "T12:00:00")).getDay() === (/* @__PURE__ */ new Date(task.date + "T12:00:00")).getDay() || task.repeat === "none" && day === task.date;
 }
 
 // shared/recurrence.js
@@ -116,8 +120,11 @@ function expandEvents(events, from, to) {
 // shared/reminders.js
 var reminderLimit = (tier) => ({ free: 1, premium: 3, pro: 5 })[tier] || 1;
 var paidReminders = (tier) => tier === "premium" || tier === "pro";
-var DEFAULT_REMINDER_SETTINGS = { enabled: true, inApp: false, device: false, email: false, hideDetails: true, timeZone: "UTC", quietEnabled: false, quietStart: "22:00", quietEnd: "07:00", defaults: [{ minutes: 10, delivery: "notification" }] };
+var DEFAULT_REMINDER_SETTINGS = { enabled: false, inApp: false, device: false, email: false, hideDetails: true, timeZone: "UTC", quietEnabled: false, quietStart: "22:00", quietEnd: "07:00", defaults: [{ minutes: 10, delivery: "notification" }] };
 var formatters = /* @__PURE__ */ new Map();
+function reminderSettings(value) {
+  return { ...DEFAULT_REMINDER_SETTINGS, ...value, enabled: value?.enabled ?? Boolean(value?.inApp || value?.device || value?.email) };
+}
 function formatter(zone) {
   if (!formatters.has(zone)) {
     if (formatters.size >= 128) formatters.delete(formatters.keys().next().value);
@@ -157,9 +164,9 @@ function quietAt(time, s) {
   return s.quietStart < s.quietEnd ? t >= s.quietStart && t < s.quietEnd : t >= s.quietStart || t < s.quietEnd;
 }
 function dueReminders(data, settings, tier, now = /* @__PURE__ */ new Date()) {
-  const s = { ...DEFAULT_REMINDER_SETTINGS, ...settings }, current = +now, result = [];
+  const s = reminderSettings(settings), current = +now, result = [];
   if (s.enabled === false) return result;
-  for (const series of data.events) {
+  for (const series of data.events || []) {
     const lists = [series.reminders || [], ...Object.values(series.exceptions || {}).filter(Boolean).map((e) => e.reminders || series.reminders || [])];
     const minutes = lists.flatMap((rows) => rows.map((r) => r.minutes));
     if (!minutes.length) continue;
@@ -183,6 +190,22 @@ function dueReminders(data, settings, tier, now = /* @__PURE__ */ new Date()) {
       }
     }
   }
+  for (const task of data.tasks || []) {
+    const r = task.taskReminder;
+    if (!r || !validZone(r.timeZone) || task.completedAt) continue;
+    const day = zoneDay(current, r.timeZone);
+    for (const date of [nextDate(day, -1), day]) {
+      if (task.global ? date !== r.date : !taskOccurs(task, date) || task.done?.[date]) continue;
+      const due = wallInstant(date, r.time, r.timeZone);
+      if (due === null || due > current || due < current - 3e5 || quietAt(due, s)) continue;
+      const base = { kind: "task", taskId: task.id, global: Boolean(task.global), occurrence: date, date, start: r.time, timeZone: r.timeZone, title: task.title, minutes: 0, due: new Date(due).toISOString() };
+      if (r.delivery !== "email") {
+        if (s.inApp) result.push({ ...base, channel: "inApp" });
+        if (s.device) result.push({ ...base, channel: "device" });
+      }
+      if (r.delivery !== "notification" && s.email && paidReminders(tier)) result.push({ ...base, channel: "email" });
+    }
+  }
   return result;
 }
 
@@ -202,9 +225,10 @@ function renderReminderEmail(event, appOrigin) {
   if (!["https:", "http:"].includes(url.protocol)) throw new Error("Use an HTTP(S) application origin.");
   const origin = url.origin, openUrl = `${origin}/?reminderDate=${encodeURIComponent(event.date)}`, settingsUrl = `${origin}/settings?section=notifications`;
   const date = readableDate(event.date), time = readableTime(event.start) + (event.end ? ` \u2013 ${readableTime(event.end)}${event.endNextDay ? " (next day)" : ""}` : "");
-  const reminder = Number.isInteger(event.minutes) ? event.minutes === 0 ? "At event start" : event.minutes % 1440 === 0 ? `${event.minutes / 1440} ${event.minutes === 1440 ? "day" : "days"} before` : event.minutes % 60 === 0 ? `${event.minutes / 60} ${event.minutes === 60 ? "hour" : "hours"} before` : `${event.minutes} minutes before` : "";
+  const reminder = Number.isInteger(event.minutes) ? event.minutes === 0 ? event.kind === "task" ? "At your chosen time" : "At event start" : event.minutes % 1440 === 0 ? `${event.minutes / 1440} ${event.minutes === 1440 ? "day" : "days"} before` : event.minutes % 60 === 0 ? `${event.minutes / 60} ${event.minutes === 60 ? "hour" : "hours"} before` : `${event.minutes} minutes before` : "";
+  const label = event.kind === "task" ? "Task reminder" : "Event reminder";
   const title = escapeHtml(event.title), safeDate = escapeHtml(date), safeTime = escapeHtml(time), zone = escapeHtml(event.timeZone), safeReminder = escapeHtml(reminder);
-  const text = `Spiketail \xB7 Event reminder
+  const text = `Spiketail \xB7 ${label}
 
 ${event.title}
 ${date}
@@ -216,7 +240,7 @@ Open Spiketail: ${openUrl}
 You received this because email reminders are enabled in your account.
 Manage email reminders: ${settingsUrl}`;
   const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Spiketail event reminder</title></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Spiketail ${label.toLowerCase()}</title></head>
 <body style="margin:0;padding:0;background-color:#131314;color:#e5ece7;font-family:Arial,Helvetica,sans-serif;-webkit-text-size-adjust:100%;">
 <div style="display:none;max-height:0;overflow:hidden;font-size:1px;line-height:1px;opacity:0;mso-hide:all;">${title} \xB7 ${safeDate} \xB7 ${safeTime}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#131314"><tr><td align="center" style="padding:40px 16px;">
@@ -226,7 +250,7 @@ Manage email reminders: ${settingsUrl}`;
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding-right:10px;"><img src="${escapeHtml(origin)}/pwa-192.png" alt="" width="36" height="36" style="display:block;border:0;border-radius:8px;"></td><td style="font-size:27px;line-height:36px;font-weight:bold;color:#a5d9bd;">Spiketail</td></tr></table>
 <p style="margin:10px 0 0;font-size:13px;line-height:20px;color:#b0c3b7;">Calm the daily buzz.</p></td></tr>
 <tr><td style="padding:30px 28px 28px;">
-<p style="margin:0 0 12px;color:#a5d9bd;font-size:11px;line-height:18px;font-weight:bold;letter-spacing:1.6px;">EVENT REMINDER</p>
+<p style="margin:0 0 12px;color:#a5d9bd;font-size:11px;line-height:18px;font-weight:bold;letter-spacing:1.6px;">${label.toUpperCase()}</p>
 <h1 style="margin:0 0 24px;color:#e5ece7;font-size:28px;line-height:36px;font-weight:bold;overflow-wrap:anywhere;word-break:break-word;">${title}</h1>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#202923" style="border-left:3px solid #a5d9bd;border-radius:8px;"><tr><td style="padding:20px;">
 <p style="margin:0 0 8px;color:#e5ece7;font-size:16px;line-height:24px;font-weight:bold;">${safeDate}</p>
@@ -272,7 +296,7 @@ function emailSender(env, fetchImpl = fetch) {
   const origin = new URL(env.APP_ORIGIN).origin;
   return async (address, event, id) => {
     const content = renderReminderEmail(event, origin);
-    const response = await fetchImpl("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `reminder/${id}` }, body: JSON.stringify({ from: env.MAIL_FROM, to: address, subject: "Your Spiketail event reminder", ...content }), signal: AbortSignal.timeout(1e4) });
+    const response = await fetchImpl("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `reminder/${id}` }, body: JSON.stringify({ from: env.MAIL_FROM, to: address, subject: event.kind === "task" ? "Your Spiketail task reminder" : "Your Spiketail event reminder", ...content }), signal: AbortSignal.timeout(1e4) });
     if (!response.ok) throw await emailError(response);
   };
 }
@@ -449,7 +473,7 @@ function pushSender(env) {
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) return null;
   const vapidDetails = { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT };
   return async (subscription, event, { id = "spiketail-test", hideDetails = true, deviceId = null, sessionHash = null } = {}) => {
-    const payload = { id, title: hideDetails ? "Spiketail reminder" : event.title, body: hideDetails ? "An event reminder is ready. Open Spiketail to view it." : `${event.date} \xB7 ${event.start} (${event.timeZone})`, date: event.date, eventId: event.eventId, deviceId, expiresAt: Date.parse(event.due) + 3e5 };
+    const payload = { id, title: hideDetails ? "Spiketail reminder" : event.title, body: hideDetails ? "A reminder is ready. Open Spiketail to view it." : `${event.date} \xB7 ${event.start} (${event.timeZone})`, date: event.date, eventId: event.eventId, deviceId, expiresAt: Date.parse(event.due) + 3e5 };
     if (deviceId) {
       const base = new URL(env.SUPABASE_URL);
       if (base.protocol !== "https:" || !base.hostname.endsWith(".supabase.co")) throw new Error("Configure the hosted Supabase URL for device verification.");
