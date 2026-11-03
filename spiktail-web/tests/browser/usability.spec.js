@@ -14,6 +14,7 @@ test('Week task link is always right-aligned; the lower button appears only on e
   await fixture(page);await page.setViewportSize({width:1560,height:1000});await page.goto('/');
   const monday=page.locator('.day-card').filter({has:page.getByRole('button',{name:'Add event on 2026-11-02',exact:true})}),tuesday=page.locator('.day-card').filter({has:page.getByRole('button',{name:'Add event on 2026-11-03',exact:true})});
   await expect(page.locator('.week-add-task')).toHaveCount(7);await expect(monday.getByRole('button',{name:'Task',exact:true})).toHaveCount(0);await expect(monday.getByRole('button',{name:'View all 4 tasks',exact:true})).toBeVisible();await expect(tuesday.getByRole('button',{name:'Task',exact:true})).toBeVisible();
+  await expect(monday.locator('.week-add-task')).toHaveCSS('text-decoration-line','none');
   const heading=await monday.locator('.daily-tasks-heading').boundingBox(),link=await monday.locator('.week-add-task').boundingBox();expect(Math.abs(heading.x+heading.width-link.x-link.width)).toBeLessThan(2);await page.screenshot({path:testInfo.outputPath('week-task-links.png'),fullPage:true});
   await tuesday.getByRole('button',{name:'Add task on 2026-11-03',exact:true}).click();const editor=page.getByRole('dialog',{name:'Add daily task'});await editor.getByLabel('Title',{exact:true}).fill('Tuesday task');await editor.getByRole('button',{name:'Save',exact:true}).click();await expect(tuesday.getByRole('button',{name:'Task',exact:true})).toHaveCount(0);await expect(tuesday.locator('.week-add-task')).toBeVisible();
 });
