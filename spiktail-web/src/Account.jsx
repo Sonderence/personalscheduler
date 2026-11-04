@@ -116,6 +116,7 @@ export function Profile({account,onLogout,theme,onTheme,history,hasUnsaved=false
       <button onClick={()=>{setMode('themes');setOpen(false);}}>Choose theme <span className="muted">· {themeName(theme,data)}</span></button>
       {premiumTier(account.effectiveTier) && <button onClick={()=>{setOpen(false);onTags();}}>Tags</button>}
       <button onClick={()=>{setMode('history');setOpen(false);}}>Completion history</button>
+      <a className="support-menu-link" href="/support" target="_blank" rel="noopener noreferrer" aria-label="Help & support (opens in a new tab)">Help &amp; support <span aria-hidden="true">↗</span></a>
       {hasUnsaved && <p className="muted">Unsaved edits will be discarded. Download a copy before logging out.</p>}
       <button onClick={async()=>{try{await api('/logout',{});onLogout();}catch(e){setError(e.message);}}}>{hasUnsaved?'Log out and discard unsaved changes':'Log out'}</button>
       {error && <p className="error" role="alert">{error}</p>}

@@ -47,6 +47,7 @@ const app=createApp({db,authClient,origin,production,rateSecret:process.env.RATE
   trustProxy:process.env.TRUST_PROXY_HOPS ? Number(process.env.TRUST_PROXY_HOPS) : false});
 const dist=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../dist');
 app.get(['/about','/about/'],(req,res)=>res.sendFile(path.join(dist,'about/index.html')));
+app.get(['/support','/support/'],(req,res)=>res.sendFile(path.join(dist,'support/index.html')));
 app.get(['/try','/try/'],(req,res)=>{res.set('X-Robots-Tag','noindex, follow');res.sendFile(path.join(dist,'try/index.html'));});
 // Only this worker may contact Supabase; page/API policies remain self-only.
 serveNotificationWorker(app,{file:path.join(dist,'reminder-sw.js'),projectUrl:process.env.SUPABASE_URL});
