@@ -235,12 +235,13 @@ test('account deletion requires a session, exact confirmation, trusted origin, a
   assert.equal((await remove({cookie:false})).status,401);
   assert.equal((await remove({requestOrigin:'https://evil.example'})).status,403);
   for(const confirmation of [undefined,'DELETE',' delete','delete ',true])assert.equal((await remove({body:{confirmation}})).status,400);
+  for(const currentPassword of [undefined,'wrong-password'])assert.equal((await remove({body:{confirmation:'delete',currentPassword}})).status,400);
   db.allowRate=false;assert.equal((await remove()).status,429);assert.equal(deleted,0);
 });
 test('account hard deletion uses the authenticated ID and clears the cookie only on success',async t=>{
   const {request,db}=await fixture(t);const calls=[];
   db.auth.admin.deleteUser=async(...args)=>{calls.push(args);return {error:{message:'private provider error'}};};
-  const remove=()=>request('/account',{method:'DELETE',body:{confirmation:'delete',user_id:'B'}});
+  const remove=()=>request('/account',{method:'DELETE',body:{confirmation:'delete',currentPassword:'correct1!',user_id:'B'}});
   const failed=await remove();assert.equal(failed.status,503);assert.equal(failed.headers.get('set-cookie'),null);assert.equal((await request('/account')).status,200);
   db.auth.admin.deleteUser=async(...args)=>{calls.push(args);return {data:{}};};
   const success=await remove();assert.equal(success.status,200);assert.match(success.headers.get('set-cookie'),/spiketail=;/);assert.deepEqual(calls,[['A',false],['A',false]]);

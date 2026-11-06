@@ -227,6 +227,11 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
     await authRate(req,5);
     requireValue(req.access.role!=='admin','The owner account is protected from deletion. Use the documented ownership recovery process first.',409);
     requireValue(req.body.confirmation === 'delete','Type delete to confirm account deletion.');
+    requireValue(text(req.body.currentPassword,1,128),'Enter your current password.');
+    const {user}=checked(await db.auth.admin.getUserById(req.account));
+    requireValue(user?.email,'Account could not be verified.',401);
+    const {data,error}=await authClient().auth.signInWithPassword({email:user.email,password:req.body.currentPassword});
+    requireValue(!error && data?.user?.id===req.account,'Current password is incorrect.',400);
     // Hard deletion cascades through profiles, account_state, and app_sessions.
     // Use only the authenticated identity; never accept a user ID from the browser.
     checked(await db.auth.admin.deleteUser(req.account,false));

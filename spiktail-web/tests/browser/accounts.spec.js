@@ -52,16 +52,18 @@ test('account settings groups name/password changes and deletion requires exact 
   await dialog.getByRole('button',{name:'No, keep account'}).click();expect(api.writes.filter(w=>w.deletion)).toHaveLength(0);
   await page.getByRole('button',{name:'Delete account',exact:true}).click();
   dialog=page.getByRole('dialog',{name:'Delete account?'});await dialog.getByLabel('Type delete to confirm').fill('delete');
+  await expect(dialog.getByRole('button',{name:'Yes',exact:true})).toBeDisabled();
   await page.setViewportSize({width:390,height:844});await dialog.screenshot({path:testInfo.outputPath('delete-account-mobile.png')});
-  await dialog.getByRole('button',{name:'Yes',exact:true}).click();await expect(page.getByRole('heading',{name:'Log in',exact:true})).toBeVisible();expect(api.writes.filter(w=>w.deletion)).toEqual([{deletion:{confirmation:'delete'}}]);
+  await dialog.getByLabel('Current password',{exact:true}).fill('correct1!');
+  await dialog.getByRole('button',{name:'Yes',exact:true}).click();await expect(page.getByRole('heading',{name:'Log in',exact:true})).toBeVisible();expect(api.writes.filter(w=>w.deletion)).toEqual([{deletion:{confirmation:'delete',currentPassword:'correct1!'}}]);
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('spiketail')).tasks[0].id)).toBe('legacy-task');
 });
 
 test('a failed deletion keeps the account and modal available to retry',async({page})=>{
   await backend(page);await page.route('**/api/account',route=>route.request().method()==='DELETE' ? route.fulfill({status:503,contentType:'application/json',body:'{"error":"Service unavailable. Please try again."}'}):route.fallback());
   await page.goto('/');await page.getByRole('button',{name:'Ada ▾'}).click();await page.getByRole('button',{name:'Account settings',exact:true}).click();await page.getByRole('button',{name:'Delete account',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'Delete account?'});await dialog.getByLabel('Type delete to confirm').fill('delete');await dialog.getByRole('button',{name:'Yes',exact:true}).click();
-  await expect(dialog.getByRole('alert')).toContainText('Service unavailable');await expect(dialog.getByRole('button',{name:'Yes',exact:true})).toBeEnabled();
+  const dialog=page.getByRole('dialog',{name:'Delete account?'});await dialog.getByLabel('Type delete to confirm').fill('delete');await dialog.getByLabel('Current password',{exact:true}).fill('correct1!');await dialog.getByRole('button',{name:'Yes',exact:true}).click();
+  await expect(dialog.getByRole('alert')).toContainText('Service unavailable');await expect(dialog.getByLabel('Current password',{exact:true})).toHaveValue('');await expect(dialog.getByRole('button',{name:'Yes',exact:true})).toBeDisabled();
   await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(page.getByRole('button',{name:'Delete account',exact:true})).toBeFocused();
 });
 test('calendar tagline aligns with the wordmark and uses a tighter logo gap',async({page},testInfo)=>{
