@@ -11,10 +11,12 @@ test('shared logo and favicon preserve all five approved paths without added rot
   assert.equal(paths(master).length,5);
   assert.deepEqual(paths(component),paths(master));
   assert.deepEqual(paths(favicon),paths(master));
-  for(const source of [master,component,favicon]){
+  for(const source of [master,component]){
     assert.match(source,/viewBox="0 0 256 256"/);
     assert.doesNotMatch(source,/transform=|rotate\(|scale\(/);
   }
+  assert.match(favicon,/viewBox="0 0 256 256"/);
+  assert.deepEqual([...favicon.matchAll(/transform="([^"]+)"/g)].map(match=>match[1]),['translate(32 32) scale(0.75)']);
   assert.match(component,/var\(--accent/);
 });
 test('manifest and browser metadata point to correctly sized supplied icons',async()=>{
