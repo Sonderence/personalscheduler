@@ -6,6 +6,7 @@ import { checked } from './reminder-common.js';
 import { quietAt } from '../shared/reminders.js';
 import { reminderServiceKey, safeFailure } from './reminder-diagnostics.js';
 import { probeOwnerEmail } from './reminder-email-probe.js';
+import { runRetention } from './retention-worker.js';
 
 // A cron secret runs jobs; a five-minute device ticket only checks one device's
 // revocation/privacy state. Neither credential grants calendar or account access.
@@ -37,9 +38,20 @@ export function createReminderEdgeHandler({env,createClient,run=runReminders,clo
       }catch{return json({error:'Reminder verification unavailable.'},503);}
     }
     const emailProbe=path.endsWith('/spiketail-reminders/email-check');
-    if(!path.endsWith('/spiketail-reminders')&&!emailProbe)return json({error:'Not found.'},404);
+    const retention=path.endsWith('/spiketail-reminders/retention');
+    if(!path.endsWith('/spiketail-reminders')&&!emailProbe&&!retention)return json({error:'Not found.'},404);
     if(request.method!=='POST')return json({error:'Method not allowed.'},405);
     if(!secretMatches(bearer,env.REMINDER_CRON_SECRET))return json({error:'Unauthorized.'},401);
+    if(retention){
+      try{
+        const result=await runRetention({db:client(),env,fetchImpl,now:new Date(clock())});
+        log(JSON.stringify({retention:result}));
+        return json(result);
+      }catch(error){
+        log(JSON.stringify({retention:{error:'worker_failed',code:safeFailure(error)}}));
+        return json({error:'Retention job failed.'},503);
+      }
+    }
     if(env.REMINDERS_ENABLED!=='true')return json({enabled:false});
     let stage='configuration';
     log(JSON.stringify({reminders:{status:'started',release:'diagnostics-v1'}}));

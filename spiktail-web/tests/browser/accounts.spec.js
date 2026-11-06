@@ -9,6 +9,7 @@ test('private beta explains access restrictions and denied signup stays on the f
   await page.goto('/');await expect(page.getByRole('note')).toContainText('Only approved email addresses');
   await page.getByRole('button',{name:'Sign up',exact:true}).click();
   for(const [label,value] of [['Name','Ada'],['Username','ada'],['Email','ada@example.com'],['Confirm email','ada@example.com'],['Password','correct1!'],['Confirm password','correct1!']])await page.getByLabel(label,{exact:true}).fill(value);
+  await page.getByRole('checkbox',{name:/I have read the Privacy Policy/}).check();
   await page.getByRole('button',{name:'Continue',exact:true}).click();await expect(page.getByRole('alert')).toContainText('private beta');await expect(page.getByRole('heading',{name:'Create account',exact:true})).toBeVisible();
   await page.setViewportSize({width:390,height:844});await page.screenshot({path:testInfo.outputPath('private-beta-mobile.png'),fullPage:true});
 });
@@ -32,7 +33,7 @@ test('policy pages are public, linked from account and calendar screens, and rea
   }
   await page.getByRole('link',{name:'Back to Spiketail'}).click();await expect(page.getByRole('heading',{name:'Log in',exact:true})).toBeVisible();
   await expect(page.getByRole('navigation',{name:'Legal'}).getByRole('link',{name:'Privacy Policy'})).toHaveAttribute('href','/privacy');
-  await page.getByRole('button',{name:'Sign up',exact:true}).click();await expect(page.locator('.signup-legal')).toContainText('By creating an account');
+  await page.getByRole('button',{name:'Sign up',exact:true}).click();await expect(page.locator('.signup-legal')).toContainText('I have read the Privacy Policy');
   await expect(page.locator('.signup-legal').getByRole('link',{name:'Terms of Use'})).toHaveAttribute('target','_blank');
   await page.unroute('**/api/**');await backend(page);await page.goto('/');await expect(page.locator('footer').getByRole('link',{name:'Terms of Use'})).toBeVisible();
 });
@@ -184,7 +185,13 @@ test('signup collects duplicate email/password, shows strength, and verifies an 
   await page.getByLabel('Name',{exact:true}).fill('Ada');await page.getByLabel('Username',{exact:true}).fill('ada');
   await page.getByLabel('Email',{exact:true}).fill('ada@example.com');await page.getByLabel('Confirm email',{exact:true}).fill('ada@example.com');
   await page.getByLabel('Password',{exact:true}).fill('very-secure123!');await page.getByLabel('Confirm password',{exact:true}).fill('very-secure123!');
-  await expect(page.getByText(/Strength: Good/)).toBeVisible();await page.getByRole('button',{name:'Continue',exact:true}).click();
+  await expect(page.getByText(/Strength: Good/)).toBeVisible();
+  const acknowledgment=page.getByRole('checkbox',{name:/I have read the Privacy Policy/});
+  await expect(acknowledgment).not.toBeChecked();
+  await page.getByRole('button',{name:'Continue',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Create account',exact:true})).toBeVisible();
+  await acknowledgment.check();
+  await page.getByRole('button',{name:'Continue',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Verify your email address to create your new account'})).toBeVisible();
   await expect(page.getByText('ada@example.com',{exact:false})).toBeVisible();
   await expect(page.locator('.code-digits input')).toHaveCount(6);

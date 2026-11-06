@@ -198,7 +198,7 @@ test('fresh login clears tier previews, owner deletion is protected, and missing
 test('private beta blocks unapproved signup and email recovery before calling providers',async t=>{
   const {request,db,auth,emails}=await fixture(t);db.privateBeta=true;let providerCalls=0;
   for(const key of ['signUp','resend','verifyOtp','resetPasswordForEmail'])auth[key]=async()=>{providerCalls++;return {data:{}};};
-  const body={name:'New',username:'newuser',email:'new@example.com',emailAgain:'new@example.com',password:'correct1!',passwordAgain:'correct1!',code:'123456'};
+  const body={name:'New',username:'newuser',email:'new@example.com',acceptedPolicies:true,emailAgain:'new@example.com',password:'correct1!',passwordAgain:'correct1!',code:'123456'};
   for(const [path,extra] of [['signup',{}],['verify',{}],['resend',{}],['reset',{}],['recover',{kind:'password'}],['recover',{kind:'username'}]]){
     const response=await request(`/auth/${path}`,{method:'POST',body:{...body,...extra},cookie:false});assert.equal(response.status,403);assert.match(await response.text(),/private beta/);
   }
@@ -208,7 +208,7 @@ test('private beta blocks unapproved signup and email recovery before calling pr
 test('approved signup and verification preserve normal email confirmation flow',async t=>{
   const {request,db,auth}=await fixture(t);db.privateBeta=true;db.approved.add('a@example.com');let sent;
   auth.signUp=async input=>{sent=input;return {data:{}};};
-  assert.equal((await request('/auth/signup',{method:'POST',body:{name:'Ada',username:'ada',email:'A@EXAMPLE.COM',emailAgain:'a@example.com',password:'correct1!',passwordAgain:'correct1!'}})).status,200);assert.equal(sent.email,'a@example.com');
+  assert.equal((await request('/auth/signup',{method:'POST',body:{name:'Ada',username:'ada',email:'A@EXAMPLE.COM',acceptedPolicies:true,emailAgain:'a@example.com',password:'correct1!',passwordAgain:'correct1!'}})).status,200);assert.equal(sent.email,'a@example.com');
   assert.equal((await request('/auth/verify',{method:'POST',body:{email:'a@example.com',code:'123456'}})).status,200);
 });
 test('approval is enforced for username and email login after credentials, without account enumeration',async t=>{
@@ -275,12 +275,12 @@ test('name changes are scoped and non-object JSON is rejected',async t=>{
 });
 test('signup service failures do not pretend that an email was sent',async t=>{
   const {request,auth}=await fixture(t);auth.signUp=async()=>({error:{status:500}});
-  const r=await request('/auth/signup',{method:'POST',body:{name:'Ada',username:'ada',email:'ada@example.com',emailAgain:'ada@example.com',password:'correct1!',passwordAgain:'correct1!'}});
+  const r=await request('/auth/signup',{method:'POST',body:{name:'Ada',username:'ada',email:'ada@example.com',acceptedPolicies:true,emailAgain:'ada@example.com',password:'correct1!',passwordAgain:'correct1!'}});
   assert.equal(r.status,503);assert.ok(!(await r.text()).includes('has been emailed'));
 });
 test('signup shows safe actionable errors for upstream password policy and email limits',async t=>{
   const {request,auth}=await fixture(t);
-  const body={name:'Ada',username:'ada',email:'ada@example.com',emailAgain:'ada@example.com',password:'correct1!',passwordAgain:'correct1!'};
+  const body={name:'Ada',username:'ada',email:'ada@example.com',acceptedPolicies:true,emailAgain:'ada@example.com',password:'correct1!',passwordAgain:'correct1!'};
   auth.signUp=async()=>({error:{status:422,code:'weak_password',message:'private provider detail'}});
   const weak=await request('/auth/signup',{method:'POST',body});assert.equal(weak.status,400);const message=await weak.text();assert.match(message,/password rules/);assert.ok(!message.includes('private provider detail'));
   auth.resend=async()=>({error:{status:429,code:'over_email_send_rate_limit'}});

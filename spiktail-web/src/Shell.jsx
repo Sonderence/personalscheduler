@@ -97,7 +97,7 @@ function CalendarAccount({account,onAccount,onLogout}) {
   useEffect(()=>{
     let last=0;
     function active(e){if(!e.isTrusted || document.visibilityState!=='visible' || Date.now()-last<30000)return;
-      last=Date.now();api('/activity',{}).catch(err=>setStatus(err.message));}
+      last=Date.now();api('/activity',{timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone}).catch(err=>setStatus(err.message));}
     for(const e of ['pointerdown','keydown','touchstart','wheel'])window.addEventListener(e,active,{passive:true});
     return()=>{for(const e of ['pointerdown','keydown','touchstart','wheel'])window.removeEventListener(e,active);};
   },[]);

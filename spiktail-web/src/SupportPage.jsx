@@ -16,6 +16,7 @@ export function SupportPage() {
       <h2>Account help and technical issues</h2>
       <p>You can contact support even if you cannot sign in. Include what happened, what you expected, and your browser or device.</p>
       <p>Screenshots are welcome. Remove private calendar information and any other details you do not need to share.</p>
+      <p>If your account was suspended for inactivity, request recovery from your account email before the deadline in your suspension notice.</p>
       <p>Never send your password, verification codes, recovery codes, or API keys.</p>
     </section>
     <section>

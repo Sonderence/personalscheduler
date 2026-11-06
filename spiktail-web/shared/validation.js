@@ -27,6 +27,7 @@ export function username(value) {
   return value.toLowerCase();
 }
 export function signup(body) {
+  requireValue(body.acceptedPolicies === true, 'Read and acknowledge the Privacy Policy and agree to the Terms of Use.');
   requireValue(text(body.name, 1, 80), 'Name must be 1–80 characters.');
   const address = email(body.email);
   requireValue(address === email(body.emailAgain), 'Emails must match.');

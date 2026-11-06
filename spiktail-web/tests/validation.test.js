@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { passwordValid, signup, validateState, THEMES } from '../shared/validation.js';
 import { normalizeLegacy, mergeImport } from '../shared/import.js';
-const input={name:' Ada ',username:'ADA_1',email:'Ada@example.com',emailAgain:'ada@example.com',password:'secure12!',passwordAgain:'secure12!'};
+const input={name:' Ada ',username:'ADA_1',email:'Ada@example.com',acceptedPolicies:true,emailAgain:'ada@example.com',password:'secure12!',passwordAgain:'secure12!'};
 const event={id:'e',title:'Event',date:'2026-10-24',start:'09:00',end:'10:00',description:'',global:false,repeat:'none',color:'Green'};
 const state={events:[event],tasks:[],history:[],theme:'Spiketail'};
 test('all themes are accepted and legacy Grass saves use the Spiketail name',()=>{
@@ -16,7 +16,7 @@ test('password policy requires length, number, punctuation, rejects spaces as sp
 });
 test('signup normalizes identity and checks both confirmation fields',()=>{
   assert.deepEqual(signup(input),{name:'Ada',username:'ada_1',email:'ada@example.com',password:'secure12!'});
-  for(const change of [{emailAgain:'other@example.com'},{passwordAgain:'different1!'},{username:'bad@name'},{name:' '},{password:'password'}])assert.throws(()=>signup({...input,...change}));
+  for(const change of [{acceptedPolicies:false},{acceptedPolicies:undefined},{emailAgain:'other@example.com'},{passwordAgain:'different1!'},{username:'bad@name'},{name:' '},{password:'password'}])assert.throws(()=>signup({...input,...change}));
 });
 test('server validates dates, event ordering, colors, repeats and completion structure',()=>{
   assert.deepEqual(validateState(state),state);
