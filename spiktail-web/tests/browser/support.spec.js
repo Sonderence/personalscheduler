@@ -38,7 +38,7 @@ test('support links are available on login, signup, About and both policies',asy
     if(path==='/privacy'){
       await expect(page.locator('main')).toContainText('Support correspondence');
       await expect(page.locator('main')).toContainText('Gmail inbox provided by Google');
-      await expect(page.locator('main')).toContainText('then deleted');
+      await expect(page.locator('main')).toContainText('90 days after the request is closed');
       await expect(page.locator('a[href="mailto:support@spiketailtasks.com?subject=Privacy%20request"]')).toHaveCount(1);
     }
     if(path==='/terms')await expect(page.locator('main')).toContainText('Spiketail is operated by its project owner.');

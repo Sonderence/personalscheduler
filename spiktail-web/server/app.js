@@ -88,7 +88,11 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
   }
   async function establish(user,res,req,version) {
     requireValue(user?.email_confirmed_at,'Confirm your email before logging in.',401);
-    requireValue(checked(await db.rpc('user_access_allowed',{p_user:user.id})) === true,betaMessage,403);
+    if(checked(await db.rpc('user_access_allowed',{p_user:user.id})) !== true){
+      const profile=checked(await db.from('profiles').select('suspended_at').eq('id',user.id).maybeSingle());
+      requireValue(!profile?.suspended_at,'This account is suspended due to inactivity. Contact support@spiketailtasks.com to request recovery.',403);
+      requireValue(false,betaMessage,403);
+    }
     if (req.cookies[cookie]) checked(await db.from('app_sessions').delete().eq('token_hash',hash(req.cookies[cookie])));
     const token = randomBytes(32).toString('hex');
     requireValue(checked(await db.rpc('establish_app_session',{p_hash:hash(token),p_user:user.id,p_version:version})), 'Account credentials changed. Please log in again.',401);
@@ -101,7 +105,7 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
     const input = signup(req.body);
     await approvedEmail(input.email);
     const client = authClient();
-    const {error} = await client.auth.signUp({email:input.email,password:input.password,options:{data:{name:input.name,username:input.username}}});
+    const {error} = await client.auth.signUp({email:input.email,password:input.password,options:{data:{name:input.name,username:input.username,policy_acknowledgment:{version:'2026-11-06',at:now().toISOString()}}}});
     // Do not reveal whether a username/email already exists. The DB unique constraint arbitrates races.
     if (error && !['user_already_exists','email_exists'].includes(error.code)) return signupFailure(error,res);
     res.json({message:'If the details are available, a confirmation code has been emailed. Otherwise try another username or recover your account.'});
@@ -203,7 +207,13 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
     requireValue(row,'This reminder is no longer available.',409);res.json({ok:true});
   });
   app.get('/api/admin/agenda-metrics',session,admin,async(req,res)=>res.json(checked(await db.rpc('daily_brief_metrics'))));
-  app.post('/api/activity',session,(req,res) => res.json({ok:true}));
+  app.post('/api/activity',session,async(req,res) => {
+    if(req.body.timeZone!==undefined){
+      try{tagClock(now(),req.body.timeZone);}catch{requireValue(false,'Choose a valid time zone.');}
+      checked(await db.from('account_state').update({task_time_zone:req.body.timeZone}).eq('user_id',req.account));
+    }
+    res.json({ok:true});
+  });
   app.post('/api/logout',session,async(req,res) => {
     checked(await db.from('app_sessions').delete().eq('token_hash',req.sessionHash));
     res.clearCookie(cookie,cookieOptions).json({ok:true});
@@ -258,7 +268,8 @@ export function createApp({ db, authClient, origin, production = false, rateSecr
       // displaying it or letting a Free account select a premium theme.
       requireValue(req.access.role==='admin' && current.data.theme===data.theme,'This theme requires Premium or Pro.',403);
     }
-    const row=checked(await db.from('account_state').update({data,revision:req.body.revision+1}).eq('user_id',req.account).eq('revision',req.body.revision).select('revision').maybeSingle());
+    const row=checked(await db.from('account_state').update({data,revision:req.body.revision+1,
+      ...(req.body.timeZone===undefined?{}:{task_time_zone:req.body.timeZone})}).eq('user_id',req.account).eq('revision',req.body.revision).select('revision').maybeSingle());
     requireValue(row,'Another device changed this calendar. Resolve the conflict before saving.',409);
     res.json(row);
   });

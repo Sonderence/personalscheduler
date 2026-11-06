@@ -78,7 +78,10 @@ export function Auth({onLogin}) {
       {mode === 'signup' && field('Confirm email','emailAgain','email','email')}
       {['signup','reset'].includes(mode) && <PasswordFields fields={fields} setFields={setFields}/>}
       {mode === 'reset' && field('Emailed confirmation code','code','text','one-time-code')}
-      {mode === 'signup' && <p className="muted signup-legal">By creating an account, you agree to the <a href="/terms" target="_blank" rel="noopener noreferrer">Terms of Use</a> and acknowledge the <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</p>}
+      {mode === 'signup' && <div className="signup-legal">
+        <p className="muted">Review the <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a> and <a href="/terms" target="_blank" rel="noopener noreferrer">Terms of Use</a>.</p>
+        <label><input type="checkbox" required checked={fields.acceptedPolicies===true} onChange={e=>setFields({...fields,acceptedPolicies:e.target.checked})}/> I have read the Privacy Policy and agree to the Terms of Use.</label>
+      </div>}
       {error && <p className="error" role="alert">{error}</p>}{message && <p role="status">{message}</p>}
       <button className="primary" disabled={busy}>{busy ? 'Please wait…':'Continue'}</button>
     </form>
@@ -122,6 +125,6 @@ export function Profile({account,onLogout,theme,onTheme,history,hasUnsaved=false
       {error && <p className="error" role="alert">{error}</p>}
     </section>}
     {mode==='themes' && <ThemePicker theme={theme} onTheme={onTheme} onClose={()=>setMode('')} tier={account.effectiveTier} data={data} onData={onData}/>}
-    {mode==='history' && <div className="backdrop"><section className="dialog" role="dialog" aria-modal="true" aria-label="Completion history"><button aria-label="Close" onClick={()=>setMode('')}>×</button><h2>Completion history</h2>{history.length?<ul>{history.slice().reverse().map(h=><li key={h.id}>{h.title} · {h.date}</li>)}</ul>:<p>No completed tasks yet.</p>}</section></div>}
+    {mode==='history' && <div className="backdrop"><section className="dialog" role="dialog" aria-modal="true" aria-label="Completion history"><button aria-label="Close" onClick={()=>setMode('')}>×</button><h2>Completion history</h2>{history.length>0&&<button type="button" onClick={()=>{if(window.confirm('Clear your completion history? Your tasks and their completion status will be kept.'))onData(old=>({...old,history:[]}));}}>Clear completion history</button>}{history.length?<ul>{history.slice().reverse().map(h=><li key={h.id}>{h.title} · {h.date}</li>)}</ul>:<p>No completed tasks yet.</p>}</section></div>}
   </div>;
 }

@@ -20,9 +20,9 @@ function nextDate(value, days = 1) {
   date.setDate(date.getDate() + days);
   return dateKey(date);
 }
-function taskOccurs(task, day) {
-  if (task.global || day < task.date || task.skippedDates?.includes(day)) return false;
-  return task.repeat === "daily" || task.repeat === "weekly" && (/* @__PURE__ */ new Date(day + "T12:00:00")).getDay() === (/* @__PURE__ */ new Date(task.date + "T12:00:00")).getDay() || task.repeat === "none" && day === task.date;
+function taskOccurs(task, day2) {
+  if (task.global || day2 < task.date || task.skippedDates?.includes(day2)) return false;
+  return task.repeat === "daily" || task.repeat === "weekly" && (/* @__PURE__ */ new Date(day2 + "T12:00:00")).getDay() === (/* @__PURE__ */ new Date(task.date + "T12:00:00")).getDay() || task.repeat === "none" && day2 === task.date;
 }
 
 // shared/recurrence.js
@@ -30,9 +30,9 @@ var DAY = 864e5;
 var dayNumber = (value) => Math.floor(Date.parse(`${value}T00:00:00Z`) / DAY);
 var fromNumber = (value) => new Date(value * DAY).toISOString().slice(0, 10);
 var parsed = (value) => /* @__PURE__ */ new Date(`${value}T00:00:00Z`);
-var utc = (year, month, day) => {
+var utc = (year, month, day2) => {
   const d = /* @__PURE__ */ new Date(0);
-  d.setUTCFullYear(year, month, day);
+  d.setUTCFullYear(year, month, day2);
   d.setUTCHours(0, 0, 0, 0);
   return d;
 };
@@ -64,12 +64,12 @@ function candidates(series, period) {
   }
   if (year > 9999) return [];
   const last = utc(year, month + 1, 0).getUTCDate();
-  let day = r.monthDay;
+  let day2 = r.monthDay;
   if (r.frequency === "monthly" && r.monthMode === "weekday") {
-    day = r.ordinal === -1 ? last - (utc(year, month, last).getUTCDay() - r.weekday + 7) % 7 : 1 + (r.weekday - utc(year, month, 1).getUTCDay() + 7) % 7 + (r.ordinal - 1) * 7;
+    day2 = r.ordinal === -1 ? last - (utc(year, month, last).getUTCDay() - r.weekday + 7) % 7 : 1 + (r.weekday - utc(year, month, 1).getUTCDay() + 7) % 7 + (r.ordinal - 1) * 7;
   }
-  if (day > last) return [];
-  const value = utc(year, month, day).toISOString().slice(0, 10);
+  if (day2 > last) return [];
+  const value = utc(year, month, day2).toISOString().slice(0, 10);
   return value >= series.date ? [value] : [];
 }
 function occurrenceDates(series, from, to) {
@@ -146,15 +146,15 @@ function zoneDay(time, zone) {
   const p = zonedParts(time, zone);
   return `${p.year}-${p.month}-${p.day}`;
 }
-function wallInstant(day, time, zone) {
-  const wall = Date.parse(`${day}T${time}:00Z`), offsets = /* @__PURE__ */ new Set();
+function wallInstant(day2, time, zone) {
+  const wall = Date.parse(`${day2}T${time}:00Z`), offsets = /* @__PURE__ */ new Set();
   for (const delta of [-864e5, 0, 864e5]) {
     const t = wall + delta, p = zonedParts(t, zone);
     offsets.add(Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00Z`) - t);
   }
   const matches = [...offsets].map((offset) => wall - offset).filter((t) => {
     const p = zonedParts(t, zone);
-    return `${p.year}-${p.month}-${p.day}` === day && `${p.hour}:${p.minute}` === time;
+    return `${p.year}-${p.month}-${p.day}` === day2 && `${p.hour}:${p.minute}` === time;
   });
   return matches.length ? Math.min(...matches) : null;
 }
@@ -173,8 +173,8 @@ function dueReminders(data, settings, tier, now = /* @__PURE__ */ new Date()) {
     const leadDays = Math.min(29, Math.ceil(Math.max(...minutes) / 1440) + 1);
     const zone = series.reminderTimeZone || s.timeZone;
     if (!validZone(zone)) continue;
-    const day = zoneDay(current, zone);
-    for (const e of expandEvents([series], nextDate(day, -1), nextDate(day, leadDays))) {
+    const day2 = zoneDay(current, zone);
+    for (const e of expandEvents([series], nextDate(day2, -1), nextDate(day2, leadDays))) {
       const eventZone = e.reminderTimeZone || zone, start = wallInstant(e.date, e.start, eventZone);
       if (start === null) continue;
       const rows = (e.reminders || []).slice(0, reminderLimit(tier));
@@ -193,8 +193,8 @@ function dueReminders(data, settings, tier, now = /* @__PURE__ */ new Date()) {
   for (const task of data.tasks || []) {
     const r = task.taskReminder;
     if (!r || !validZone(r.timeZone) || task.completedAt) continue;
-    const day = zoneDay(current, r.timeZone);
-    for (const date of [nextDate(day, -1), day]) {
+    const day2 = zoneDay(current, r.timeZone);
+    for (const date of [nextDate(day2, -1), day2]) {
       if (task.global ? date !== r.date : !taskOccurs(task, date) || task.done?.[date]) continue;
       const due = wallInstant(date, r.time, r.timeZone);
       if (due === null || due > current || due < current - 3e5 || quietAt(due, s)) continue;
@@ -380,8 +380,8 @@ async function runReminders({ db, sendPush, sendEmail, now = () => /* @__PURE__ 
             counts.failed++;
             continue;
           }
-          const day = now().toISOString().slice(0, 10), month = day.slice(0, 7);
-          const daily = checked(await db.rpc("take_rate", { p_bucket: `reminder-email-free-day:${day}`, p_limit: 50, p_seconds: 86400 }));
+          const day2 = now().toISOString().slice(0, 10), month = day2.slice(0, 7);
+          const daily = checked(await db.rpc("take_rate", { p_bucket: `reminder-email-free-day:${day2}`, p_limit: 50, p_seconds: 86400 }));
           const monthly = daily && checked(await db.rpc("take_rate", { p_bucket: `reminder-email-free-month:${month}`, p_limit: 1e3, p_seconds: 2764800 }));
           if (!daily || !monthly) {
             await finish("failed");
@@ -502,8 +502,8 @@ async function probeOwnerEmail({ db, sendEmail, now = /* @__PURE__ */ new Date()
     cursor = accounts.at(-1).user_id;
   }
   if (!owner) return { ok: false, error: "verified_opted_in_owner_not_found" };
-  const day = now.toISOString().slice(0, 10);
-  for (const [bucket, limit, seconds] of [[`reminder-email:${owner.user_id}`, 60, 3600], [`reminder-email-free-day:${day}`, 50, 86400], [`reminder-email-free-month:${day.slice(0, 7)}`, 1e3, 2764800]]) {
+  const day2 = now.toISOString().slice(0, 10);
+  for (const [bucket, limit, seconds] of [[`reminder-email:${owner.user_id}`, 60, 3600], [`reminder-email-free-day:${day2}`, 50, 86400], [`reminder-email-free-month:${day2.slice(0, 7)}`, 1e3, 2764800]]) {
     if (!checked(await db.rpc("take_rate", { p_bucket: bucket, p_limit: limit, p_seconds: seconds }))) return { ok: false, error: "email_budget_reached" };
   }
   const timeZone = owner.settings.timeZone || "UTC", parts = zonedParts(now, timeZone);
@@ -513,6 +513,71 @@ async function probeOwnerEmail({ db, sendEmail, now = /* @__PURE__ */ new Date()
   } catch (error) {
     return { ok: false, error: "email_delivery_failed", ...safeEmailFailure(error) };
   }
+}
+
+// server/retention-worker.js
+var support = "support@spiketailtasks.com";
+var delivered = /* @__PURE__ */ new Set(["delivered", "opened", "clicked"]);
+var failed = /* @__PURE__ */ new Set(["bounced", "complained", "failed", "suppressed", "canceled"]);
+var day = (value) => new Date(value).toISOString().slice(0, 10) + " UTC";
+function noticeMessage(job, origin) {
+  if (job.stage === 4) return {
+    subject: "Your Spiketail account has been suspended",
+    text: `Your Spiketail account has been suspended after six months of inactivity. Your calendar and tasks can still be recovered. Contact ${support} by ${day(job.recovery_until)} from your account email to request recovery. Spiketail may permanently delete the account and saved data after the recovery window. Never send your password or a verification code by email.`
+  };
+  const subjects = ["Your Spiketail account is nearing inactivity suspension", "Spiketail inactivity warning: one week remaining", "Spiketail inactivity warning: suspension approaching"];
+  return {
+    subject: subjects[job.stage - 1],
+    text: `Your Spiketail account is scheduled for suspension no earlier than ${day(job.suspension_at)} because it has been inactive. Sign in at ${origin}/ to keep your account active. After suspension, you will have 30 days to request recovery before permanent deletion. Contact ${support} if you need help.`
+  };
+}
+async function runRetention({ db, env, fetchImpl = fetch, now = /* @__PURE__ */ new Date() }) {
+  const mode = env.RETENTION_MODE || "report";
+  if (!["report", "suspend", "purge"].includes(mode)) throw new Error("Invalid retention mode.");
+  const report = checked(await db.rpc("retention_report"));
+  if (mode === "report") return { mode, report };
+  const origin = new URL(env.APP_ORIGIN);
+  if (origin.protocol !== "https:" || !env.RETENTION_RESEND_API_KEY || !env.MAIL_FROM) throw new Error("Retention mail is not configured.");
+  const changes = checked(await db.rpc("retention_tick", { p_purge: mode === "purge" }));
+  const jobs = checked(await db.rpc("claim_retention_notices"));
+  const counts = { sent: 0, delivered: 0, errors: 0 };
+  const headers = { Authorization: `Bearer ${env.RETENTION_RESEND_API_KEY}`, "Content-Type": "application/json" };
+  for (const job of jobs) {
+    const scoped = (query) => query.eq("user_id", job.user_id).eq("activity_at", job.activity_at).eq("stage", job.stage);
+    try {
+      const current = checked(await scoped(db.from("retention_notices").select("provider_id,delivered_at")).maybeSingle());
+      if (!current || current.delivered_at) continue;
+      if (current.provider_id) {
+        const response2 = await fetchImpl(`https://api.resend.com/emails/${encodeURIComponent(current.provider_id)}`, { headers, signal: AbortSignal.timeout(5e3) });
+        if (!response2.ok) throw new Error("Notice status unavailable.");
+        const { last_event } = await response2.json();
+        if (delivered.has(last_event)) {
+          checked(await scoped(db.from("retention_notices").update({ delivered_at: now.toISOString() })));
+          counts.delivered++;
+        } else if (failed.has(last_event)) {
+          checked(await scoped(db.from("retention_notices").update({ next_attempt: "infinity" })));
+          counts.errors++;
+        }
+        continue;
+      }
+      const budget = checked(await db.rpc("take_rate", { p_bucket: `retention-notices:${now.toISOString().slice(0, 10)}`, p_limit: 20, p_seconds: 86400 }));
+      if (!budget) continue;
+      const response = await fetchImpl("https://api.resend.com/emails", {
+        method: "POST",
+        signal: AbortSignal.timeout(5e3),
+        headers: { ...headers, "Idempotency-Key": `retention/${job.user_id}/${job.activity_at}/${job.stage}` },
+        body: JSON.stringify({ from: env.MAIL_FROM, to: job.email, reply_to: support, ...noticeMessage(job, origin.origin) })
+      });
+      if (!response.ok) throw new Error("Notice could not be sent.");
+      const { id } = await response.json();
+      if (typeof id !== "string" || !id) throw new Error("Notice identifier missing.");
+      checked(await scoped(db.from("retention_notices").update({ provider_id: id })));
+      counts.sent++;
+    } catch {
+      counts.errors++;
+    }
+  }
+  return { mode, report, changes, counts };
 }
 
 // server/reminder-edge.js
@@ -548,9 +613,20 @@ function createReminderEdgeHandler({ env, createClient, run = runReminders, cloc
       }
     }
     const emailProbe = path.endsWith("/spiketail-reminders/email-check");
-    if (!path.endsWith("/spiketail-reminders") && !emailProbe) return json({ error: "Not found." }, 404);
+    const retention = path.endsWith("/spiketail-reminders/retention");
+    if (!path.endsWith("/spiketail-reminders") && !emailProbe && !retention) return json({ error: "Not found." }, 404);
     if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
     if (!secretMatches(bearer, env.REMINDER_CRON_SECRET)) return json({ error: "Unauthorized." }, 401);
+    if (retention) {
+      try {
+        const result = await runRetention({ db: client(), env, fetchImpl, now: new Date(clock()) });
+        log(JSON.stringify({ retention: result }));
+        return json(result);
+      } catch (error) {
+        log(JSON.stringify({ retention: { error: "worker_failed", code: safeFailure(error) } }));
+        return json({ error: "Retention job failed." }, 503);
+      }
+    }
     if (env.REMINDERS_ENABLED !== "true") return json({ enabled: false });
     let stage = "configuration";
     log(JSON.stringify({ reminders: { status: "started", release: "diagnostics-v1" } }));
