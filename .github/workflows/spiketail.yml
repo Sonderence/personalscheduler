@@ -6,6 +6,18 @@ on:
 permissions:
   contents: read
 jobs:
+  workflows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate GitHub Actions workflows
+        run: >-
+          docker run --rm
+          --mount "type=bind,source=$GITHUB_WORKSPACE/.github,target=/repo/.github,readonly"
+          --workdir /repo
+          rhysd/actionlint@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9
+          -shellcheck= -pyflakes=
+          .github/workflows/backups.yml .github/workflows/spiketail.yml
   test:
     runs-on: ubuntu-latest
     defaults:
