@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      SPIKETAIL_BACKUP_ROOT: ${{ runner.temp }}/spiketail-hosted-backup
+      SPIKETAIL_BACKUP_ROOT: /tmp/spiketail-hosted-backup
       SPIKETAIL_BACKUP_RECIPIENT: ${{ vars.SPIKETAIL_BACKUP_RECIPIENT }}
     steps:
       - name: Check out trusted main
@@ -36,7 +36,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: deletion-ledger-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/spiketail-hosted-backup/encrypted/deletions.json.age
+          path: ${{ env.SPIKETAIL_BACKUP_ROOT }}/encrypted/deletions.json.age
           if-no-files-found: error
           retention-days: 90
           compression-level: 0
@@ -44,7 +44,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: database-backup-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/spiketail-hosted-backup/encrypted/database.tar.gz.age
+          path: ${{ env.SPIKETAIL_BACKUP_ROOT }}/encrypted/database.tar.gz.age
           if-no-files-found: error
           retention-days: 90
           compression-level: 0
